@@ -1,0 +1,13 @@
+.build/
+.swiftpm/
+DerivedData/
+dist/
+*.xcuserstate
+xcuserdata/
+.DS_Store
+
+# Internal development notes
+AGENTS.md
+PLAN.md
+VALIDATION.md
+
