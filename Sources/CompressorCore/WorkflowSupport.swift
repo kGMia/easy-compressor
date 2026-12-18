@@ -125,6 +125,7 @@ public enum FailureKind: String, Sendable {
 }
 
 public struct TrialFeedback: Sendable {
+    public let samplesUseSegmentQuality: Bool
     public let headline: String
     public let detail: String
     public let lowerRatio: Double
@@ -139,12 +140,38 @@ public struct TrialFeedback: Sendable {
         let headline = lower >= 1 ? "体积可能不降反升" : upper >= 1 ? "体积收益尚不确定" : "估算有体积收益"
         let reference = plan.start > 0 || plan.duration < source.duration ? "按片段时长折算原文件" : "原文件"
         let range = String(format: "%.1f%%–%.1f%%", lower * 100, upper * 100)
-        return Self(headline: headline, detail: "估算为\(reference)的 \(range)。短片段和源码率波动会影响结果；体积不能说明画质，请先对比画面。",
+        let overrides = settings.options.qualitySegments ?? []
+        let samplesUseSegmentQuality = estimate.previews.contains { sample in
+            guard let start = sample.sourceStart else { return false }
+            let center = start + sample.output.duration / 2
+            return overrides.contains { $0.start <= center && center < $0.end }
+        }
+        return Self(samplesUseSegmentQuality: samplesUseSegmentQuality,
+                    headline: headline, detail: "估算为\(reference)的 \(range)。短片段和源码率波动会影响结果；体积不能说明画质，请先对比画面。",
                     lowerRatio: lower, upperRatio: upper)
     }
     public static func adjustedCRF(_ settings: TranscodeSettings, favorQuality: Bool) -> Double? {
-        guard !settings.usesBitrate, settings.crf.isFinite, (0...settings.codec.maximumCRF).contains(settings.crf) else { return nil }
+        guard settings.usesCRF, settings.crf.isFinite, (0...settings.codec.maximumCRF).contains(settings.crf) else { return nil }
         let value = min(settings.codec.maximumCRF, max(0, settings.crf + (favorQuality ? -2 : 2)))
         return value == settings.crf ? nil : value
+    }
+
+    /// Calibrates the next VideoToolbox `-q:v` step using actual trial output size ratio
+    /// without altering global default quality scales prior to real trial data.
+    public static func adjustedVTQuality(_ settings: TranscodeSettings, favorQuality: Bool, feedback: TrialFeedback? = nil) -> Int? {
+        guard settings.encoder == .hardware, !settings.usesBitrate, feedback?.samplesUseSegmentQuality != true,
+              (1...100).contains(settings.vtQuality) else { return nil }
+        let step: Int
+        if let feedback {
+            if favorQuality {
+                step = feedback.upperRatio <= 0.35 ? 10 : feedback.lowerRatio >= 0.85 ? 4 : 6
+            } else {
+                step = feedback.lowerRatio >= 0.95 ? 10 : feedback.upperRatio <= 0.55 ? 4 : 6
+            }
+        } else {
+            step = 6
+        }
+        let next = min(100, max(1, settings.vtQuality + (favorQuality ? step : -step)))
+        return next == settings.vtQuality ? nil : next
     }
 }

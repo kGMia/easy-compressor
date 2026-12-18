@@ -15,6 +15,9 @@ public struct ComparisonAsset: Codable, Sendable, Equatable, Identifiable {
     /// Call only after the user explicitly confirms this is the same source.
     public func relocatingSource(to media: MediaInfo) -> Self? {
         var comparable = media; comparable.url = source.url
+        // Projects saved before video stream timing was recorded lack these fields.
+        if source.videoDuration == nil { comparable.videoDuration = nil }
+        if source.videoFrameCount == nil { comparable.videoFrameCount = nil }
         guard comparable == source else { return nil }
         var relocated = self; relocated.source.url = media.url
         return relocated

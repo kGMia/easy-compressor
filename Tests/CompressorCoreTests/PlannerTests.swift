@@ -118,8 +118,7 @@ struct PlannerTests {
         #expect(hw == ["videotoolbox", "vulkan"])
         var s = TranscodeSettings(); s.codec = .hevc; s.encoder = .hardware; s.options.encoding.useHardwareDecoding = true
         let toolsMissingHW = EngineTools(ffmpeg: URL(fileURLWithPath: "/ffmpeg"), ffprobe: URL(fileURLWithPath: "/ffprobe"),
-                                         encoders: ["hevc_videotoolbox"], filters: [], hwaccels: [],
-                                         encoderOptions: ["hevc_videotoolbox": ["q:v"]])
+                                         encoders: ["hevc_videotoolbox"], filters: [], hwaccels: [])
         #expect(throws: CompressorError.self) { try toolsMissingHW.validate(s) }
         var toolsWithHW = toolsMissingHW; toolsWithHW.hwaccels = ["videotoolbox"]
         try toolsWithHW.validate(s)

@@ -45,10 +45,10 @@ struct BatchWorkspace: View {
                         Spacer()
                         AnalyzeButton(store: store)
                     }
-                    if store.selectedJobs.contains(where: { $0.analysis != nil }) {
+                    if store.selectedJobs.contains(where: { $0.analysis != nil && $0.settings.usesCRF }) {
                         Button("采用所选文件的建议质量", action: store.recommendSelectedQuality)
                             .disabled(!store.canStartWork)
-                        Text("只调整 CRF；未分析项使用基础建议，目标码率项保持不变。").font(.caption).foregroundStyle(.secondary)
+                        Text("仅调整软件恒定质量任务的 CRF。").font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 WorkspaceCard(title: "逐项计划", icon: "list.bullet.rectangle") {
@@ -68,11 +68,16 @@ struct BatchWorkspace: View {
                             if job.status == .running || job.status == .paused { JobProgressView(job: job) }
                             if job.error != nil { JobFailureView(store: store, job: job) }
                             if let analysis = job.analysis {
-                                let quality = Planner.recommend(job.source, settings: job.settings, analysis: analysis, preset: store.qualityRecommendationPreset)
-                                DisclosureGroup("已分析 · 建议 CRF \(Int(quality.crf))") {
-                                    AnalysisSummary(analysis: analysis).padding(.top, 8)
-                                    Text(quality.explanation).font(.caption).foregroundStyle(.secondary)
-                                }.font(.caption)
+                                if job.settings.usesCRF {
+                                    let quality = Planner.recommend(job.source, settings: job.settings, analysis: analysis, preset: store.qualityRecommendationPreset)
+                                    DisclosureGroup("已分析 · 建议 CRF \(Int(quality.crf))") {
+                                        AnalysisSummary(analysis: analysis).padding(.top, 8)
+                                        Text(quality.explanation).font(.caption).foregroundStyle(.secondary)
+                                    }.font(.caption)
+                                } else {
+                                    DisclosureGroup("画面分析") { AnalysisSummary(analysis: analysis).padding(.top, 8) }
+                                        .font(.caption)
+                                }
                             } else if let error = job.analysisError {
                                 DisclosureGroup("分析失败") { Text(error).textSelection(.enabled) }
                                     .font(.caption).foregroundStyle(.orange)

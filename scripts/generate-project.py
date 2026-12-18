@@ -31,7 +31,7 @@ configs = {}
 for kind in ['project', 'target']:
     refs = []
     for name in ['Debug', 'Release']:
-        settings = 'SDKROOT = macosx; MACOSX_DEPLOYMENT_TARGET = 27.0; SWIFT_VERSION = 6.0; CLANG_ENABLE_MODULES = YES;'
+        settings = 'SDKROOT = macosx; MACOSX_DEPLOYMENT_TARGET = 26.0; SWIFT_VERSION = 6.0; CLANG_ENABLE_MODULES = YES;'
         if kind == 'target':
             settings += ' PRODUCT_NAME = Compressor; PRODUCT_BUNDLE_IDENTIFIER = studio.local.Compressor; INFOPLIST_FILE = Config/Info.plist; CODE_SIGN_STYLE = Automatic; ENABLE_APP_SANDBOX = NO; ENABLE_HARDENED_RUNTIME = YES; SWIFT_EMIT_LOC_STRINGS = YES;'
         settings += ' SWIFT_OPTIMIZATION_LEVEL = ' + ('"-Onone"; ENABLE_TESTABILITY = YES;' if name == 'Debug' else '"-O";')

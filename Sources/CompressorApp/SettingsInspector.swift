@@ -103,11 +103,7 @@ struct SettingsInspector: View {
                 } else if settings.encoder == .hardware {
                     BatchSlider(store: store, path: \.vtQualityValue, range: 1...100, step: 1, title: "硬件质量").accessibilityLabel("VideoToolbox 质量")
                     HStack { Text("更小体积"); Spacer(); Text("更高质量") }.font(.caption2).foregroundStyle(.secondary)
-                    Text("通过 -q:v（1–100）控制 VideoToolbox 恒定质量；数值越大画质越高。").font(.caption).foregroundStyle(.secondary)
-                    if let tools = store.tools, !tools.supportsHardwareQuality(for: settings.encoderName) {
-                        Label("当前引擎未检测到 -q:v 参数，请切换为目标码率或更换引擎。", systemImage: "exclamationmark.triangle")
-                            .font(.caption).foregroundStyle(.orange)
-                    }
+                    Text("硬件质量越高，通常体积越大。不同系统的刻度可能不同，建议先试编码。").font(.caption).foregroundStyle(.secondary)
                 } else {
                     let recommendation = Planner.recommend(source, settings: settings, analysis: store.selected?.analysis, preset: store.qualityRecommendationPreset)
                     BatchSlider(store: store, path: \.crf, range: 0...settings.codec.maximumCRF, step: 1, title: "CRF").accessibilityLabel("恒定质量 CRF")
@@ -146,6 +142,26 @@ struct SettingsInspector: View {
                         Text("可为暗场、动作戏或片尾等时间段单独指定质量；未覆盖区间自动沿用全局质量。")
                             .font(.caption).foregroundStyle(.secondary)
                     } else {
+                        QualitySegmentTimelineView(
+                            segments: segments,
+                            sourceDuration: source.duration,
+                            settings: settings,
+                            playhead: store.playhead,
+                            canSeek: !store.previewingOutput && !store.isBusy,
+                            onSeek: store.seekSource(to:),
+                            compact: true,
+                            onCommit: { updated in
+                                store.change { current in
+                                    var list = current.options.qualitySegments ?? []
+                                    if let idx = list.firstIndex(where: { $0.id == updated.id }) {
+                                        list[idx] = updated
+                                        list.sort { $0.start < $1.start }
+                                        current.options.qualitySegments = list
+                                    }
+                                }
+                            }
+                        )
+                        .padding(.vertical, 4)
                         ForEach(segments) { segment in
                             QualitySegmentRow(
                                 segment: segment,
@@ -172,21 +188,16 @@ struct SettingsInspector: View {
                             )
                         }
                     }
+                    let trimEnd = settings.trimEnd == 0 ? source.duration : settings.trimEnd
+                    let available = QualitySegment.availableRange(in: settings, sourceDuration: source.duration,
+                                                                  playhead: store.previewingOutput ? settings.trimStart : store.playhead)
                     HStack {
                         Button("自动识别分段", systemImage: "sparkles", action: store.detectQualitySegments)
-                            .disabled(!store.canStartWork || source.duration < 12)
+                            .disabled(!store.canStartWork || trimEnd - settings.trimStart < 12)
                         Button("添加分段", systemImage: "plus") {
-                            let existing = (settings.options.qualitySegments ?? []).sorted { $0.start < $1.start }
-                            let candidateStart: Double = {
-                                let p = min(max(0, store.playhead), max(0, source.duration - 1))
-                                if !existing.contains(where: { p >= $0.start && p < $0.end }) { return p }
-                                return existing.last?.end ?? 0
-                            }()
-                            let nextBoundary = existing.first(where: { $0.start > candidateStart })?.start ?? source.duration
-                            let candidateEnd = min(nextBoundary, min(source.duration, candidateStart + max(1, min(15, source.duration * 0.2))))
+                            guard let available else { return }
                             let seg = QualitySegment(
-                                start: (candidateStart * 100).rounded() / 100,
-                                end: (max(candidateStart + 0.5, candidateEnd) * 100).rounded() / 100,
+                                start: available.lowerBound, end: available.upperBound,
                                 crf: settings.crf,
                                 vtQuality: settings.vtQuality,
                                 videoKbps: settings.videoKbps,
@@ -198,14 +209,14 @@ struct SettingsInspector: View {
                                 list.sort { $0.start < $1.start }
                                 current.options.qualitySegments = list
                             }
-                        }.disabled(segments.count >= QualitySegment.maximumCount || source.duration < QualitySegment.minimumDuration)
+                        }.disabled(available == nil)
                         if !segments.isEmpty {
                             Button("清除全部", role: .destructive) {
                                 store.change { $0.options.qualitySegments = nil }
                             }
                         }
                     }.controlSize(.small)
-                    Text("各段视频使用一致编码与色彩参数独立编码后无损拼接，音频与字幕保持全程连续，避免接缝爆音或音画偏移。")
+                    Text("分段只改变视频质量，音轨和字幕统一封装。自动识别需要至少 12 秒的剪辑。")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -401,7 +412,7 @@ struct SettingsInspector: View {
             Section("自适应尺寸") {
                 BatchPicker(title: "规则", store: store, path: \.sizeRule)
                 if settings.sizeRule == .ratio || settings.sizeRule == .conditional {
-                    BatchSlider(store: store, path: \.scale, range: 0.05...1, step: 0.05, title: "宽高比例", format: { String(format: "%.0f%%", $0 * 100) }).accessibilityLabel("宽高缩放比例")
+                    BatchSlider(store: store, path: \.scale, range: 0.05...1, step: 0.05, title: "宽高比例", format: { $0.formatted(.percent.precision(.fractionLength(0))) }).accessibilityLabel("宽高缩放比例")
                 }
                 if settings.sizeRule == .limit { BatchNumber(title: "长边上限", store: store, path: \.longEdge) }
                 if settings.sizeRule == .conditional { BatchNumber(title: "长边超过", store: store, path: \.threshold) }
@@ -412,7 +423,7 @@ struct SettingsInspector: View {
                 BatchPicker(title: "规则", store: store, path: \.fpsRule)
                 if settings.fpsRule == .limit { BatchNumber(title: "最高 fps", store: store, path: \.maxFPS) }
                 if settings.fpsRule == .ratio {
-                    BatchSlider(store: store, path: \.fpsScale, range: 0.05...1, step: 0.05, title: "帧率比例", format: { String(format: "%.0f%%", $0 * 100) }).accessibilityLabel("帧率比例")
+                    BatchSlider(store: store, path: \.fpsScale, range: 0.05...1, step: 0.05, title: "帧率比例", format: { $0.formatted(.percent.precision(.fractionLength(0))) }).accessibilityLabel("帧率比例")
                 }
                 Text("仅降低超出上限的帧率，不插帧。").font(.caption).foregroundStyle(.secondary)
             }
@@ -530,6 +541,200 @@ private struct TrackMetadataEditor: View {
         }.padding(.vertical, 6)
             .onChange(of: focused) { if focused != nil { editToken = UUID() } }
             .onChange(of: store.selectionIDs) { focused = nil; editToken = UUID() }
+    }
+}
+
+struct QualitySegmentTimelineView: View {
+    let segments: [QualitySegment]
+    let sourceDuration: Double
+    let settings: TranscodeSettings
+    let playhead: Double
+    let canSeek: Bool
+    let onSeek: (Double) -> Void
+    var compact: Bool = false
+    let onCommit: (QualitySegment) -> Void
+
+    @State private var draggingID: UUID?
+    @State private var draggingStartEdge: Bool = false
+    @State private var draftSegment: QualitySegment?
+
+    private var trimStart: Double { max(0, min(settings.trimStart, sourceDuration)) }
+    private var trimEnd: Double {
+        let end = settings.trimEnd == 0 ? sourceDuration : settings.trimEnd
+        return max(trimStart + 0.1, min(end, sourceDuration))
+    }
+    private var totalSpan: Double { max(0.1, trimEnd - trimStart) }
+    private var displayedSegments: [QualitySegment] {
+        segments.map { seg in
+            if let draft = draftSegment, draft.id == seg.id { return draft }
+            return seg
+        }.filter { $0.end > trimStart && $0.start < trimEnd }.sorted { $0.start < $1.start }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: compact ? 6 : 8) {
+            GeometryReader { geo in
+                let width = max(1, geo.size.width)
+                let barHeight: CGFloat = compact ? 30 : 38
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(Color.secondary.opacity(0.16))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .strokeBorder(Color.secondary.opacity(0.25), lineWidth: 0.75)
+                        )
+                        .contentShape(Rectangle())
+                        .gesture(
+                            SpatialTapGesture().onEnded { value in
+                                guard canSeek else { return }
+                                let ratio = min(1, max(0, value.location.x / width))
+                                onSeek(trimStart + Double(ratio) * totalSpan)
+                            }
+                        )
+
+                    ForEach(displayedSegments) { seg in
+                        let clampedStart = max(trimStart, min(trimEnd, seg.start))
+                        let clampedEnd = max(clampedStart, min(trimEnd, seg.end))
+                        let x = CGFloat((clampedStart - trimStart) / totalSpan) * width
+                        let segWidth = max(14, CGFloat((clampedEnd - clampedStart) / totalSpan) * width)
+                        let tint = segmentTint(for: seg)
+                        let isDragging = draggingID == seg.id
+
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(tint.opacity(isDragging ? 0.45 : 0.30))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .strokeBorder(tint, lineWidth: isDragging ? 2 : 1)
+                                )
+                            if segWidth >= (compact ? 42 : 56) {
+                                Text(compact ? shortQualityLabel(for: seg) : fullLabel(for: seg))
+                                    .font(.caption2.weight(.medium))
+                                    .monospacedDigit()
+                                    .lineLimit(1)
+                                    .foregroundStyle(.primary)
+                                    .padding(.horizontal, 8)
+                            }
+
+                            HStack(spacing: 0) {
+                                handleView(tint: tint, active: isDragging && draggingStartEdge)
+                                    .opacity(seg.start >= trimStart ? 1 : 0)
+                                    .allowsHitTesting(seg.start >= trimStart)
+                                    .gesture(edgeDragGesture(for: seg, isStartEdge: true, width: width))
+                                Spacer(minLength: 0)
+                                handleView(tint: tint, active: isDragging && !draggingStartEdge)
+                                    .opacity(seg.end <= trimEnd ? 1 : 0)
+                                    .allowsHitTesting(seg.end <= trimEnd)
+                                    .gesture(edgeDragGesture(for: seg, isStartEdge: false, width: width))
+                            }
+                        }
+                        .frame(width: segWidth, height: barHeight - 4)
+                        .offset(x: min(max(0, x), max(0, width - segWidth)))
+                        .help("\(fullLabel(for: seg)) · \(Display.seconds(seg.start))–\(Display.seconds(seg.end))")
+                        .onTapGesture {
+                            guard canSeek else { return }
+                            onSeek(clampedStart)
+                        }
+                    }
+
+                    if canSeek && playhead >= trimStart && playhead <= trimEnd {
+                        let px = CGFloat((playhead - trimStart) / totalSpan) * width
+                        Rectangle()
+                            .fill(Color.primary)
+                            .frame(width: 2, height: barHeight + 4)
+                            .offset(x: min(max(0, px - 1), max(0, width - 2)))
+                            .allowsHitTesting(false)
+                    }
+                }
+                .frame(height: barHeight)
+            }
+            .frame(height: compact ? 30 : 38)
+
+            HStack(spacing: 8) {
+                if let draft = draftSegment {
+                    Text("\(fullLabel(for: draft)) · \(Display.seconds(draft.start))–\(Display.seconds(draft.end))")
+                        .font(.caption2).foregroundStyle(.primary).monospacedDigit()
+                } else {
+                    Text(Display.seconds(trimStart))
+                        .font(.caption2).foregroundStyle(.secondary).monospacedDigit()
+                    Spacer()
+                    if !compact && canSeek {
+                        Label("点击定位画面 · 拖动边界微调", systemImage: "arrow.left.and.right")
+                            .font(.caption2).foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                    Text(Display.seconds(trimEnd))
+                        .font(.caption2).foregroundStyle(.secondary).monospacedDigit()
+                }
+            }
+        }
+        .allowsHitTesting(canSeek)
+        .onChange(of: canSeek) { draggingID = nil; draftSegment = nil }
+        .onChange(of: segments) { draggingID = nil; draftSegment = nil }
+    }
+
+    private func handleView(tint: Color, active: Bool) -> some View {
+        RoundedRectangle(cornerRadius: 3, style: .continuous)
+            .fill(active ? Color.white : tint)
+            .frame(width: compact ? 6 : 7, height: compact ? 18 : 22)
+            .contentShape(Rectangle().inset(by: -5))
+            .onHover { hovering in
+                if hovering { NSCursor.resizeLeftRight.push() }
+                else { NSCursor.pop() }
+            }
+    }
+
+    private func edgeDragGesture(for segment: QualitySegment, isStartEdge: Bool, width: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 1, coordinateSpace: .global)
+            .onChanged { value in
+                let sorted = segments.sorted { $0.start < $1.start }
+                guard canSeek, let idx = sorted.firstIndex(where: { $0.id == segment.id }) else { return }
+                // Use the original boundary and total translation, independent of the moving handle.
+                var updated = sorted[idx]
+                let delta = Double(value.translation.width / width) * totalSpan
+                let lower = isStartEdge
+                    ? max(trimStart, idx > 0 ? sorted[idx - 1].end : trimStart)
+                    : max(trimStart, updated.start + QualitySegment.minimumDuration)
+                let upper = isStartEdge
+                    ? min(trimEnd, updated.end - QualitySegment.minimumDuration)
+                    : min(trimEnd, idx + 1 < sorted.count ? sorted[idx + 1].start : trimEnd)
+                guard lower <= upper else { return }
+                let original = isStartEdge ? updated.start : updated.end
+                let target = min(upper, max(lower, original + delta))
+                if isStartEdge { updated.start = target } else { updated.end = target }
+                draggingID = segment.id
+                draggingStartEdge = isStartEdge
+                draftSegment = updated
+            }
+            .onEnded { _ in
+                if canSeek, let final = draftSegment, final.id == segment.id {
+                    onCommit(final)
+                    onSeek(isStartEdge ? final.start : final.end)
+                }
+                draggingID = nil
+                draftSegment = nil
+            }
+    }
+
+    private func segmentTint(for seg: QualitySegment) -> Color {
+        if settings.usesBitrate {
+            return seg.videoKbps > settings.videoKbps ? .blue : (seg.videoKbps < settings.videoKbps ? .orange : .teal)
+        } else if settings.encoder == .hardware {
+            return seg.vtQuality > settings.vtQuality ? .blue : (seg.vtQuality < settings.vtQuality ? .orange : .teal)
+        } else {
+            return seg.crf < settings.crf ? .blue : (seg.crf > settings.crf ? .orange : .teal)
+        }
+    }
+
+    private func shortQualityLabel(for seg: QualitySegment) -> String {
+        if settings.usesBitrate { return "\(seg.videoKbps)k" }
+        if settings.encoder == .hardware { return "Q\(seg.vtQuality)" }
+        return "CRF \(Int(seg.crf))"
+    }
+
+    private func fullLabel(for seg: QualitySegment) -> String {
+        let q = shortQualityLabel(for: seg)
+        return seg.label.isEmpty ? q : "\(seg.label) · \(q)"
     }
 }
 

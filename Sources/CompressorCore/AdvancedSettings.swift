@@ -51,15 +51,35 @@ public struct QualitySegment: Codable, Sendable, Identifiable, Equatable {
 
     public func applied(to settings: TranscodeSettings) -> TranscodeSettings {
         var copy = settings
-        copy.crf = crf
-        copy.vtQuality = vtQuality
-        copy.videoKbps = videoKbps
+        if settings.usesBitrate { copy.videoKbps = videoKbps }
+        else if settings.usesCRF { copy.crf = crf }
+        else { copy.vtQuality = vtQuality }
         copy.options.qualitySegments = nil
         return copy
     }
 
     public static let minimumDuration: Double = 0.5
     public static let maximumCount = 20
+
+    public static func availableRange(in settings: TranscodeSettings, sourceDuration: Double,
+                                      playhead: Double) -> Range<Double>? {
+        let segments = settings.options.qualitySegments ?? []
+        let start = max(0, settings.trimStart)
+        let end = settings.trimEnd > 0 ? min(sourceDuration, settings.trimEnd) : sourceDuration
+        guard segments.count < maximumCount, end - start >= minimumDuration else { return nil }
+        let position = min(max(playhead, start), end - minimumDuration)
+        var gaps: [Range<Double>] = []
+        var cursor = start
+        for segment in segments.sorted(by: { $0.start < $1.start }) where segment.end > start && segment.start < end {
+            if segment.start - cursor >= minimumDuration { gaps.append(cursor..<segment.start) }
+            cursor = max(cursor, segment.end)
+        }
+        if end - cursor >= minimumDuration { gaps.append(cursor..<end) }
+        guard let gap = gaps.first(where: { $0.upperBound - position >= minimumDuration }) ?? gaps.first else { return nil }
+        let lower = gap.upperBound - position >= minimumDuration ? max(position, gap.lowerBound) : gap.lowerBound
+        let upper = min(gap.upperBound, lower + max(1, min(15, (end - start) * 0.2)))
+        return lower..<upper
+    }
 
     public static func validate(_ segments: [QualitySegment], sourceDuration: Double, settings: TranscodeSettings) throws {
         guard segments.count <= maximumCount else {
@@ -84,6 +104,9 @@ public struct QualitySegment: Codable, Sendable, Identifiable, Equatable {
             if settings.usesBitrate {
                 guard (100...200000).contains(seg.videoKbps) else {
                     throw CompressorError.invalid("分段 \(idx + 1) 的目标码率超出范围（100–200000 kb/s）。")
+                }
+                if settings.options.maxVideoKbps > 0 && seg.videoKbps > settings.options.maxVideoKbps {
+                    throw CompressorError.invalid(L10n.fmt("分段 %lld 的目标码率超过峰值码率。", idx + 1))
                 }
             } else if settings.encoder == .hardware {
                 guard (1...100).contains(seg.vtQuality) else {

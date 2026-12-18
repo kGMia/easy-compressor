@@ -202,6 +202,16 @@ final class AppStore {
     var canUndoPresets: Bool { presetStore.canUndo }
     var notice: String?
     var playhead: Double = 0
+    struct TimelineSeek: Equatable {
+        let id = UUID()
+        let url: URL
+        let time: Double
+    }
+    private(set) var timelineSeek: TimelineSeek?
+    func seekSource(to time: Double) {
+        guard let source = selected?.source, !previewingOutput, !isBusy, time.isFinite else { return }
+        timelineSeek = TimelineSeek(url: source.url, time: time)
+    }
     var previewingOutput = false
     var comparisonRequest: ComparisonRequest? {
         get { comparison.request }
@@ -401,7 +411,10 @@ final class AppStore {
             case .color:
                 value.options.bitDepth = reference.options.bitDepth; value.options.hdrMode = reference.options.hdrMode; value.options.toneMap = reference.options.toneMap; value.options.sdrWhiteNits = reference.options.sdrWhiteNits
             case .all:
-                value = reference; value.options.allowDynamicHDRLoss = false
+                let segments = value.options.qualitySegments
+                value = reference
+                value.options.qualitySegments = segments
+                value.options.allowDynamicHDRLoss = false
             }
         }
         notice = "已将参考文件的\(scope.rawValue)套用到所有待处理项"
@@ -431,11 +444,13 @@ final class AppStore {
     }
     func recommendSelectedQuality() {
         let preset = qualityRecommendationPreset
-        let analyses = Dictionary(selectedJobs.compactMap { job in job.analysis.map { (job.source.url, $0) } }, uniquingKeysWith: { first, _ in first })
-        edit(ids: selectionIDs) { settings, source in
-            if !settings.usesBitrate { settings.crf = Planner.recommend(source, settings: settings, analysis: analyses[source.url], preset: preset).crf }
+        let eligible = selectedJobs.filter { $0.settings.usesCRF }
+        guard !eligible.isEmpty else { return }
+        let analyses = Dictionary(eligible.compactMap { job in job.analysis.map { (job.source.url, $0) } }, uniquingKeysWith: { first, _ in first })
+        edit(ids: Set(eligible.map(\.id))) { settings, source in
+            settings.crf = Planner.recommend(source, settings: settings, analysis: analyses[source.url], preset: preset).crf
         }
-        notice = "已按各文件及现有采样更新 CRF（\(preset.rawValue)） · 目标码率模式保持不变 · 可整组撤销"
+        notice = L10n.fmt("已按各文件及现有采样更新 CRF（%@） · 可整组撤销", L10n.tr(preset.rawValue))
     }
     func detectQualitySegments() {
         guard canStartWork, let tools, selectedJobs.count == 1, let job = selected else { return }
@@ -465,7 +480,7 @@ final class AppStore {
                 self.error = failureMessage
                 return
             }
-            guard let segments = detected, !isClosing else { return }
+            guard !Task.isCancelled, let segments = detected, !isClosing else { return }
             if segments.isEmpty {
                 notice = "画面复杂度分布较均匀，无需额外分段覆盖（建议保持全局质量）"
             } else {
@@ -544,6 +559,7 @@ final class AppStore {
         let removed = jobs.enumerated().filter { ids.contains($0.element.id) }.map { (index: $0.offset, job: $0.element) }
         guard !removed.isEmpty else { return }
         if let trialPreview = comparison.trialPreview, ids.contains(trialPreview.jobID) { clearTrialPreview() }
+        for item in removed { comparison.clearHistory(for: item.job.id) }
         removedUndo.append(removed); if removedUndo.count > 30 { removedUndo.removeFirst() }
         jobs.removeAll { ids.contains($0.id) }; selectionIDs.subtract(ids)
         if selectionIDs.isEmpty, !visibleJobs.isEmpty { selection = visibleJobs[min(removed[0].index, visibleJobs.count - 1)].id }
@@ -597,6 +613,7 @@ final class AppStore {
                 let media = try await Probe.inspect(job.source.url, tools: tools, control: control)
                 try await control.waitUntilResumed()
                 if comparison.trialPreview?.jobID == job.id { clearTrialPreview() }
+                comparison.clearHistory(for: job.id)
                 if let i = jobs.firstIndex(where: { $0.id == job.id }) {
                     if jobs[i].source != media { resetResult(i) }
                     jobs[i].source = media; jobs[i].estimate = nil; jobs[i].analysis = nil; jobs[i].analysisError = nil
@@ -641,6 +658,7 @@ final class AppStore {
             sourceRecoveryRequest = nil; error = "任务已变化，请重新选择原文件。"; return
         }
         resetResult(index)
+        comparison.clearHistory(for: request.jobID)
         jobs[index].source = request.replacement
         jobs[index].analysis = nil; jobs[index].analysisError = nil
         if relinkComparison, request.canRelinkComparison {
@@ -904,10 +922,35 @@ final class AppStore {
         comparison.trialFeedback(for: job, canShow: !isBusy && !isImporting)
     }
     func adjustTrialQuality(id: UUID, favorQuality: Bool) {
-        guard canStartWork, let job = jobs.first(where: { $0.id == id }), trialFeedback(for: job) != nil,
-              let crf = TrialFeedback.adjustedCRF(job.settings, favorQuality: favorQuality) else { return }
-        edit(ids: [id]) { settings, _ in settings.crf = crf }
-        notice = "CRF \(Int(job.settings.crf)) → \(Int(crf)) · 请重新试编码并比较画质，可撤销；其他参数保持"
+        guard canStartWork, let job = jobs.first(where: { $0.id == id }), let feedback = trialFeedback(for: job),
+              !feedback.samplesUseSegmentQuality else { return }
+        if let crf = TrialFeedback.adjustedCRF(job.settings, favorQuality: favorQuality) {
+            edit(ids: [id]) { settings, _ in settings.crf = crf }
+            notice = "CRF \(Int(job.settings.crf)) → \(Int(crf)) · 请重新试编码并比较画质，可撤销；其他参数保持"
+        } else if let vtQuality = TrialFeedback.adjustedVTQuality(job.settings, favorQuality: favorQuality, feedback: feedback) {
+            edit(ids: [id]) { settings, _ in settings.vtQuality = vtQuality }
+            notice = L10n.fmt("硬件质量 %lld → %lld · 请重新试编码并比较画质，可撤销；其他参数保持", job.settings.vtQuality, vtQuality)
+        }
+    }
+    func trialHistory(for job: Job) -> [TrialHistoryEntry] {
+        comparison.history(for: job)
+    }
+    func applyTrialHistory(_ entry: TrialHistoryEntry) {
+        guard canStartWork, let job = selected, job.id == entry.jobID else { return }
+        guard comparison.canRestore(entry, for: job) else {
+            comparison.clearHistory(for: job.id)
+            notice = L10n.tr("原片或试编码缓存已变化，请重新试编码后对比")
+            return
+        }
+        edit(ids: [entry.jobID]) { settings, _ in
+            let consent = settings.options.allowDynamicHDRLoss
+            settings = entry.settings
+            if !consent && settings.options.allowDynamicHDRLoss { settings.options.allowDynamicHDRLoss = false }
+        }
+        notice = L10n.fmt("已应用试编码参数：%@ · 可整组撤销", entry.parameterSummary)
+    }
+    func clearTrialHistory(for jobID: UUID) {
+        comparison.clearHistory(for: jobID)
     }
     func clearTrialPreview() {
         for i in jobs.indices { jobs[i].estimate?.previews = [] }
@@ -959,6 +1002,7 @@ final class AppStore {
                                                                    previewDirectory: targets.count == 1 ? comparison.previewRoot : nil, progress: report)
                         if let i = jobs.firstIndex(where: { $0.id == job.id }) { jobs[i].estimate = result }
                         comparison.storeTrialPreview(jobID: job.id, settings: job.settings, source: refreshed, sampling: sampling, estimate: result)
+                        comparison.recordTrialHistory(jobID: job.id, source: refreshed, settings: job.settings, sampling: sampling, estimate: result)
                     } else {
                         let result = try await ContentAnalyzer.analyze(refreshed, tools: tools, control: control, progress: report)
                         if let i = jobs.firstIndex(where: { $0.id == job.id }) { jobs[i].analysis = result }

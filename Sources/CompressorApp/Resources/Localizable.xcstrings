@@ -1,6 +1,160 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "当前": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前"
+          }
+        }
+      }
+    },
+    "硬件质量 %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hardware quality %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "硬件质量 %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "硬體畫質 %lld"
+          }
+        }
+      }
+    },
+    "分段视频时长无效，无法拼接。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cannot join video segments because a segment has an invalid duration."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分段视频时长无效，无法拼接。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "影片分段的長度無效，無法拼接。"
+          }
+        }
+      }
+    },
+    "已检查 %lld 个视频包，视频时长 %.2f 秒。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checked %lld video packets covering %.2f seconds."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已检查 %lld 个视频包，视频时长 %.2f 秒。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已檢查 %lld 個影片封包，影片長度為 %.2f 秒。"
+          }
+        }
+      }
+    },
+    "采样包含独立质量分段，请在分段设置中调整后重新试编码。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sample includes a quality override. Adjust the segment settings and encode another sample."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "采样包含独立质量分段，请在分段设置中调整后重新试编码。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取樣包含單獨設定畫質的分段，請在分段設定中調整後重新試編碼。"
+          }
+        }
+      }
+    },
+    "已拼接 %lld 段视频，所选音轨和字幕统一封装。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Joined %lld video segments and muxed the selected audio and subtitle tracks in one pass."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已拼接 %lld 段视频，所选音轨和字幕统一封装。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已拼接 %lld 段影片，所選音軌和字幕統一封裝。"
+          }
+        }
+      }
+    },
+    "硬件解码未能处理此素材，已自动回退软件解码完成转码。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hardware decoding failed. The encode finished using software decoding."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "硬件解码未能处理此素材，已自动回退软件解码完成转码。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "硬體解碼無法處理此素材，已自動改用軟體解碼完成轉碼。"
+          }
+        }
+      }
+    },
     " HDR 以固定 Hable 映射为 SDR 预览，不用于判断 HDR 亮度或动态元数据保留。": {
       "localizations": {
         "en": {
@@ -309,6 +463,28 @@
         }
       }
     },
+    "%@ · %lld 段共 %.1f 秒。%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %lld sample(s), %.1f s total. %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %lld 段共 %.1f 秒。%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %lld 段共 %.1f 秒。%@"
+          }
+        }
+      }
+    },
     "%@ · 已启用引擎静帧预览": {
       "localizations": {
         "en": {
@@ -503,6 +679,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@：%@。请切换至「静帧」模式进行高兼容画面对比。"
+          }
+        }
+      }
+    },
+    "%lld 段": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 段"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 段"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld segs"
           }
         }
       }
@@ -2021,6 +2219,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "仅色彩"
+          }
+        }
+      }
+    },
+    "仅调整软件恒定质量任务的 CRF。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only software encodes in constant quality mode will have their CRF adjusted."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅调整软件恒定质量任务的 CRF。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅調整軟體恆定畫質作業的 CRF。"
           }
         }
       }
@@ -4115,6 +4335,50 @@
         }
       }
     },
+    "分段 %lld 的目标码率超过峰值码率。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The target bitrate for segment %lld exceeds the peak bitrate."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分段 %lld 的目标码率超过峰值码率。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分段 %lld 的目標位元率超過峰值位元率。"
+          }
+        }
+      }
+    },
+    "分段只改变视频质量，音轨和字幕统一封装。自动识别需要至少 12 秒的剪辑。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Segments affect video quality only. Audio and subtitles are muxed in one pass. Automatic detection needs at least 12 seconds."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分段只改变视频质量，音轨和字幕统一封装。自动识别需要至少 12 秒的剪辑。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分段只改變影片畫質，音軌和字幕統一封裝。自動辨識需要至少 12 秒的剪輯。"
+          }
+        }
+      }
+    },
     "分段质量": {
       "localizations": {
         "en": {
@@ -4379,6 +4643,28 @@
         }
       }
     },
+    "剪辑范围过短，无法试编码。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The trim range is too short for a sample encode."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剪辑范围过短，无法试编码。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剪輯範圍過短，無法試編碼。"
+          }
+        }
+      }
+    },
     "加载超过 20 秒，请检查文件是否可读，或尝试使用外部播放器。": {
       "localizations": {
         "en": {
@@ -4555,6 +4841,28 @@
         }
       }
     },
+    "单片段误差较大。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A single sample may give a less accurate estimate."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单片段误差较大。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "單一片段的估算誤差較大。"
+          }
+        }
+      }
+    },
     "单项试编码会保留片段供画面对比，设置未变时复用结果；菜单可选多片段或重新估算。": {
       "localizations": {
         "en": {
@@ -4573,6 +4881,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "单项试编码会保留片段供画面对比，设置未变时复用结果；菜单可选多片段或重新估算。"
+          }
+        }
+      }
+    },
+    "占原片": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "占原片"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "佔原片"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "% of Source"
           }
         }
       }
@@ -6069,6 +6399,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "在基准建议上 CRF −1（例如 30 → 29），优先保留细节"
+          }
+        }
+      }
+    },
+    "场景差异、关键帧和容器开销仍会影响结果。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scene changes, keyframes and container overhead can affect the result."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "场景差异、关键帧和容器开销仍会影响结果。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "場景差異、關鍵影格和容器額外資料仍會影響結果。"
           }
         }
       }
@@ -8779,6 +9131,50 @@
         }
       }
     },
+    "已复核视频流完整性：%lld 帧，视频时长 %.2f 秒，时间戳连续无倒退。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verified video stream integrity: %lld frames, %.2f s video duration, continuous monotonic timestamps."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已複核影片串流完整性：%lld 影格，影片時長 %.2f 秒，時間戳記連續無倒退。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已复核视频流完整性：%lld 帧，视频时长 %.2f 秒，时间戳连续无倒退。"
+          }
+        }
+      }
+    },
+    "已复核视频流时长 %.2f 秒。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verified video stream duration: %.2f s."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已複核影片串流時長 %.2f 秒。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已复核视频流时长 %.2f 秒。"
+          }
+        }
+      }
+    },
     "已复用本次会话的试编码结果 · 可直接对比画面，菜单可强制重新估算": {
       "localizations": {
         "en": {
@@ -8933,6 +9329,28 @@
         }
       }
     },
+    "已应用试编码参数：%@ · 可整组撤销": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已应用试编码参数：%@ · 可整组撤销"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已套用試編碼參數：%@ · 可整組復原"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applied trial parameters: %@ · Undoable"
+          }
+        }
+      }
+    },
     "已恢复 %lld 项": {
       "localizations": {
         "en": {
@@ -8973,6 +9391,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "已手动切换为引擎静帧预览"
+          }
+        }
+      }
+    },
+    "已按各文件及现有采样更新 CRF（%@） · 可整组撤销": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updated CRF for each eligible file (%@) · Undo as a group"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已按各文件及现有采样更新 CRF（%@） · 可整组撤销"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已依各檔案與現有取樣更新 CRF（%@） · 可整組還原"
           }
         }
       }
@@ -9259,6 +9699,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "已读取主显示器元数据"
+          }
+        }
+      }
+    },
+    "已达最低硬件质量": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已达最低硬件质量"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已達最低硬體品質"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At minimum hardware quality"
+          }
+        }
+      }
+    },
+    "已达最高硬件质量": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已达最高硬件质量"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已達最高硬體品質"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At maximum hardware quality"
           }
         }
       }
@@ -9897,6 +10381,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "引擎静帧预览（兼容模式）"
+          }
+        }
+      }
+    },
+    "当前 FFmpeg 不支持硬件恒定质量，请使用原生 Apple 芯片版本或切换到目标码率。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This FFmpeg build does not support hardware constant quality. Use an Apple silicon build or switch to target bitrate."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前 FFmpeg 不支持硬件恒定质量，请使用原生 Apple 芯片版本或切换到目标码率。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前的 FFmpeg 不支援硬體恆定畫質，請使用原生 Apple 晶片版本或切換至目標位元率。"
           }
         }
       }
@@ -10825,6 +11331,28 @@
         }
       }
     },
+    "拼接 %lld 段视频并封装音轨与字幕…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Joining %lld video segments and muxing audio and subtitles…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拼接 %lld 段视频并封装音轨与字幕…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拼接 %lld 段影片並封裝音軌與字幕⋯"
+          }
+        }
+      }
+    },
     "指定字幕（MKV）": {
       "localizations": {
         "en": {
@@ -11129,6 +11657,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "按这些任务的当前设置执行；不包含上轮失败或取消的当前项。"
+          }
+        }
+      }
+    },
+    "按采样位置的分段质量外推，未采样区间可能影响结果。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimates use quality settings at the sampled positions. Other segments may differ."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按采样位置的分段质量外推，未采样区间可能影响结果。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "依取樣位置的分段畫質推估，未取樣區間可能影響結果。"
           }
         }
       }
@@ -11943,6 +12493,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "无标题"
+          }
+        }
+      }
+    },
+    "无法估算输出大小，请检查源文件时长和码率。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cannot estimate output size. Check the duration and bitrate of the source."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法估算输出大小，请检查源文件时长和码率。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法估算輸出大小，請檢查來源檔案長度和位元率。"
           }
         }
       }
@@ -13267,6 +13839,28 @@
         }
       }
     },
+    "检测到最大帧间隔 %.2f 秒，请重点检查分段切点附近的画面衔接。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detected a maximum frame gap of %.2f s; inspect playback carefully near segment cuts."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "偵測到最大影格間隔 %.2f 秒，請重點檢查分段切點附近的畫面銜接。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检测到最大帧间隔 %.2f 秒，请重点检查分段切点附近的画面衔接。"
+          }
+        }
+      }
+    },
     "检测编码器与滤镜": {
       "localizations": {
         "en": {
@@ -13883,6 +14477,28 @@
         }
       }
     },
+    "步进幅度结合本次试编码体积占比校准，调整后需重新试编码。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "步进幅度结合本次试编码体积占比校准，调整后需重新试编码。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "步進幅度結合本次試編碼體積佔比校準，調整後需重新試編碼。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Step size is calibrated from this trial's size ratio. Re-run trial encode after adjusting."
+          }
+        }
+      }
+    },
     "每个预设保留最近 %lld 个旧修订，重启及导入导出后仍可查看。恢复只更新预设库，随后可按所选范围应用到任务。重命名不产生参数修订，创建副本从修订 1 开始。": {
       "localizations": {
         "en": {
@@ -14213,6 +14829,28 @@
         }
       }
     },
+    "清除对比记录": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除对比记录"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除對比記錄"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear History"
+          }
+        }
+      }
+    },
     "清除已完成项": {
       "localizations": {
         "en": {
@@ -14521,6 +15159,28 @@
         }
       }
     },
+    "点击定位画面 · 拖动边界微调": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点击定位画面 · 拖动边界微调"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "點擊定位畫面 · 拖動邊界微調"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click to seek · Drag handles to adjust"
+          }
+        }
+      }
+    },
     "点击或拖动导航框，定位画面区域": {
       "localizations": {
         "en": {
@@ -14763,6 +15423,28 @@
         }
       }
     },
+    "画质不足：硬件质量 → %lld": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画质不足：硬件质量 → %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "畫質不足：硬體品質 → %lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Need better quality: HW Quality → %lld"
+          }
+        }
+      }
+    },
     "画质优先": {
       "localizations": {
         "en": {
@@ -14825,6 +15507,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "画质满意，试更小：CRF +2"
+          }
+        }
+      }
+    },
+    "画质满意，试更小：硬件质量 → %lld": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画质满意，试更小：硬件质量 → %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "畫質滿意，試更小：硬體品質 → %lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looks good, try smaller: HW Quality → %lld"
           }
         }
       }
@@ -15177,6 +15881,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "硬件质量"
+          }
+        }
+      }
+    },
+    "硬件质量 %lld → %lld · 请重新试编码并比较画质，可撤销；其他参数保持": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "硬件质量 %lld → %lld · 请重新试编码并比较画质，可撤销；其他参数保持"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "硬體品質 %lld → %lld · 請重新試編碼並比較畫質，可復原；其他參數保留"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HW Quality %lld → %lld · Re-run trial encode to compare quality (undoable); other settings unchanged"
+          }
+        }
+      }
+    },
+    "硬件质量越高，通常体积越大。不同系统的刻度可能不同，建议先试编码。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Higher hardware quality usually produces larger files. Try a sample first, as the scale can vary by system."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "硬件质量越高，通常体积越大。不同系统的刻度可能不同，建议先试编码。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "硬體畫質越高，通常檔案越大。不同系統的刻度可能不同，建議先試編碼。"
           }
         }
       }
@@ -16127,6 +16875,28 @@
         }
       }
     },
+    "自动分段未读到足够的完整画面，请检查剪辑范围或源文件。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too few complete frames for automatic segmentation. Check the trim range or source file."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动分段未读到足够的完整画面，请检查剪辑范围或源文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動分段未讀到足夠的完整畫面，請檢查剪輯範圍或來源檔案。"
+          }
+        }
+      }
+    },
     "自动分段识别完成": {
       "localizations": {
         "en": {
@@ -16545,6 +17315,28 @@
         }
       }
     },
+    "视频将分 %lld 段编码后拼接，大小按各段时长和质量估算。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video will be encoded in %lld segments and joined. Size is estimated using each segment’s duration and quality."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频将分 %lld 段编码后拼接，大小按各段时长和质量估算。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "影片將分 %lld 段編碼後拼接，大小依各段長度和畫質估算。"
+          }
+        }
+      }
+    },
     "视频滤镜": {
       "localizations": {
         "en": {
@@ -16897,6 +17689,28 @@
         }
       }
     },
+    "试编码参数对比（%lld 次）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "试编码参数对比（%lld 次）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "試編碼參數對比（%lld 次）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trial comparison (%lld runs)"
+          }
+        }
+      }
+    },
     "试编码反馈 · %@": {
       "localizations": {
         "en": {
@@ -17135,6 +17949,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "请勾选有效字幕编号；不保留字幕请选择不包含字幕。批量选择按编号匹配。"
+          }
+        }
+      }
+    },
+    "请在右侧调整硬件质量，再重新试编码。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjust hardware quality in the inspector, then encode another sample."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在右侧调整硬件质量，再重新试编码。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請在右側調整硬體畫質，再重新試編碼。"
           }
         }
       }
@@ -18305,6 +19141,72 @@
         }
       }
     },
+    "输出复核失败：检测到 %lld 处视频解码时间戳倒退，分段拼接可能异常，未提交输出文件。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Output verification failed: detected %lld non-monotonic video DTS regressions across segment seams; output not committed."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸出複核失敗：偵測到 %lld 處影片解碼時間戳記倒退，分段拼接可能異常，未提交輸出檔案。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输出复核失败：检测到 %lld 处视频解码时间戳倒退，分段拼接可能异常，未提交输出文件。"
+          }
+        }
+      }
+    },
+    "输出复核失败：视频实际帧数（%lld 帧）明显少于计划预期，可能存在丢帧或截断，未提交输出文件。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Output verification failed: actual video frame count (%lld frames) is significantly below plan; possible dropped frames or truncation, output not committed."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸出複核失敗：影片實際影格數（%lld 影格）明顯少於計畫預期，可能存在掉影格或截斷，未提交輸出檔案。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输出复核失败：视频实际帧数（%lld 帧）明显少于计划预期，可能存在丢帧或截断，未提交输出文件。"
+          }
+        }
+      }
+    },
+    "输出复核失败：视频流实际时长（%.2f 秒）与计划时长（%.2f 秒）偏差过大，可能存在截断，未提交输出文件。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Output verification failed: actual video stream duration (%.2f s) deviates too far from planned duration (%.2f s); output not committed."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸出複核失敗：影片串流實際時長（%.2f 秒）與計畫時長（%.2f 秒）偏差過大，可能存在截斷，未提交輸出檔案。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输出复核失败：视频流实际时长（%.2f 秒）与计划时长（%.2f 秒）偏差过大，可能存在截断，未提交输出文件。"
+          }
+        }
+      }
+    },
     "输出文件夹不可写，请更换位置或检查权限。": {
       "localizations": {
         "en": {
@@ -18983,6 +19885,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "配置 FFmpeg 引擎后可启用兼容静帧预览；此格式仍可转码。"
+          }
+        }
+      }
+    },
+    "采样": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "采样"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取樣"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sampling"
           }
         }
       }
@@ -20153,6 +21077,28 @@
         }
       }
     },
+    "附件：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attachments: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "附件：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "附件：%@"
+          }
+        }
+      }
+    },
     "附件：%lld": {
       "localizations": {
         "en": {
@@ -20941,6 +21887,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "预览音量"
+          }
+        }
+      }
+    },
+    "预计体积": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预计体积"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預計體積"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimated Size"
           }
         }
       }

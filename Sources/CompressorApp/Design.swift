@@ -249,6 +249,8 @@ struct EditorPlayer: View {
     let trimEnd: Double
     var suspended = false
     @Binding var playhead: Double
+    let timelineSeek: AppStore.TimelineSeek?
+    @State private var pendingSeek: AppStore.TimelineSeek?
     @State private var session = PreviewSession()
     @State private var reload = 0
     @State private var forceNative = false
@@ -370,14 +372,34 @@ struct EditorPlayer: View {
                 let error = notification.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? NSError
                 session.reportFailure(error?.localizedDescription ?? "播放中断，系统播放器无法继续读取此文件。")
             }
+            .onChange(of: timelineSeek) {
+                guard let timelineSeek, timelineSeek.url == url, !suspended else { return }
+                pendingSeek = timelineSeek
+                applyTimelineSeek()
+            }
+            .onChange(of: session.ready) { applyTimelineSeek() }
+            .onChange(of: usingEngineFallback) { applyTimelineSeek() }
             .onChange(of: session.position) { if !usingEngineFallback { playhead = session.position } }
             .onChange(of: enginePosition) { if usingEngineFallback { playhead = enginePosition } }
             .onChange(of: suspended) {
                 session.suspended = suspended
                 if suspended { cancelEngineFrame() }
             }
-            .onChange(of: url) { forceNative = false }
+            .onChange(of: url) { forceNative = false; pendingSeek = nil }
             .onDisappear { session.stop(); cancelEngineFrame(); engineCache.removeAll() }
+    }
+
+    private func applyTimelineSeek() {
+        guard let request = pendingSeek, request.url == url, !suspended else { return }
+        let target = min(lastFrameTime, max(0, request.time))
+        if usingEngineFallback {
+            enginePosition = target
+            engineCommittedTime = target
+        } else {
+            guard session.canControl else { return }
+            session.seek(to: target)
+        }
+        pendingSeek = nil
     }
 
     private var previewOptionsMenu: some View {

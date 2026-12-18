@@ -367,6 +367,107 @@ public enum ContentAnalyzer {
         }
     }
 
+    /// Keeps short/medium clips at 0.5–2.0 fps while tapering very long videos down to 0.25 fps
+    /// so full-timeline decoding stays fast and bounded in time.
+    static func timelineScanFPS(for duration: Double) -> Double {
+        guard duration.isFinite, duration > 0 else { return 0.5 }
+        let floorFPS = duration > 3600 ? 0.25 : 0.5
+        return min(2.0, max(floorFPS, 3600.0 / duration))
+    }
+
+    struct TimelineScanResult: Equatable {
+        var tickCount: Int
+        var differences: [Double]
+        var p90s: [Double]
+        var contrasts: [Double]
+    }
+
+    /// Streams raw grayscale timeline frames in fixed-size chunks (O(1) RAM) and computes
+    /// frame-to-frame motion differences plus per-tick luma percentiles in one pass.
+    static func scanTimelineStream(at url: URL, width w: Int = 160, height h: Int = 90, step: Int = 2) throws -> TimelineScanResult {
+        let frameBytes = w * h
+        guard w >= 2, h >= 2, step >= 1, frameBytes > 0 else {
+            throw CompressorError.engine(L10n.tr("自动分段未读到足够的完整画面，请检查剪辑范围或源文件。"))
+        }
+        let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
+        let totalBytes = (attrs[.size] as? NSNumber)?.intValue ?? 0
+        guard totalBytes >= frameBytes * 2, totalBytes.isMultiple(of: frameBytes) else {
+            throw CompressorError.engine(L10n.tr("自动分段未读到足够的完整画面，请检查剪辑范围或源文件。"))
+        }
+        let tickCount = totalBytes / frameBytes
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+
+        let n = vDSP_Length(frameBytes)
+        var previous = [Float](repeating: 0, count: frameBytes)
+        var current = [Float](repeating: 0, count: frameBytes)
+        var diff = [Float](repeating: 0, count: frameBytes)
+        var absDiff = [Float](repeating: 0, count: frameBytes)
+        var hasPrevious = false
+
+        var differences: [Double] = []
+        differences.reserveCapacity(max(0, tickCount - 1))
+        var p90s: [Double] = []
+        p90s.reserveCapacity(tickCount)
+        var contrasts: [Double] = []
+        contrasts.reserveCapacity(tickCount)
+
+        let chunkFrames = 64
+        let chunkBytes = frameBytes * chunkFrames
+        var processedFrames = 0
+        var carry = Data()
+
+        func processFrame(_ base: UnsafePointer<UInt8>) {
+            vDSP_vfltu8(base, 1, &current, 1, n)
+            if hasPrevious {
+                vDSP_vsub(previous, 1, current, 1, &diff, 1, n)
+                vDSP_vabs(diff, 1, &absDiff, 1, n)
+                var mean: Float = 0
+                vDSP_meanv(absDiff, 1, &mean, n)
+                differences.append(Double(mean))
+            }
+            swap(&previous, &current)
+            hasPrevious = true
+
+            let (p10, p90) = lumaPercentiles(base: base, width: w, height: h, step: step)
+            p90s.append(p90)
+            contrasts.append(max(0, p90 - p10))
+            processedFrames += 1
+        }
+
+        while true {
+            try Task.checkCancellation()
+            let readData = try handle.read(upToCount: chunkBytes) ?? Data()
+            if readData.isEmpty { break }
+            let buffer: Data
+            if carry.isEmpty {
+                buffer = readData
+            } else {
+                var combined = carry
+                combined.append(readData)
+                buffer = combined
+                carry.removeAll(keepingCapacity: true)
+            }
+            let fullFrames = buffer.count / frameBytes
+            let consumedBytes = fullFrames * frameBytes
+            if fullFrames > 0 {
+                buffer.withUnsafeBytes { raw in
+                    guard let base = raw.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return }
+                    for i in 0..<fullFrames {
+                        processFrame(base.advanced(by: i * frameBytes))
+                    }
+                }
+            }
+            if consumedBytes < buffer.count {
+                carry = buffer.subdata(in: consumedBytes..<buffer.count)
+            }
+        }
+        guard processedFrames == tickCount, carry.isEmpty else {
+            throw CompressorError.engine(L10n.tr("自动分段未读到足够的完整画面，请检查剪辑范围或源文件。"))
+        }
+        return TimelineScanResult(tickCount: processedFrames, differences: differences, p90s: p90s, contrasts: contrasts)
+    }
+
     private static func detectQualitySegmentsInBackground(
         source: MediaInfo,
         settings: TranscodeSettings,
@@ -387,27 +488,46 @@ public enum ContentAnalyzer {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
 
+        var preferHWDecode = settings.options.encoding.useHardwareDecoding && tools.hwaccels.contains("videotoolbox")
+
         // Pass 1: Continuous low-res full-timeline scan for accurate scene cuts, motion & luma profiles.
-        let scanFPS = min(2.0, max(0.5, 3600.0 / plan.duration))
+        let scanFPS = timelineScanFPS(for: plan.duration)
         let timelineRaw = folder.appendingPathComponent("timeline.raw")
         progress?(.init(fraction: 0.02, message: "全片场景与动态扫描中…"))
-        _ = try await ProcessRunner.run(tools.ffmpeg, [
-            "-v", "error", "-nostdin", "-n", "-progress", "pipe:1", "-stats_period", "0.25", "-nostats",
-            "-threads", threadText, "-filter_threads", threadText,
-            "-ss", Planner.decimal(plan.start), "-i", source.url.path, "-t", Planner.decimal(plan.duration),
-            "-map", "0:V:0", "-vf", "fps=\(Planner.decimal(scanFPS)),scale=160:90:flags=area,format=gray",
-            "-threads:v", "1", "-f", "rawvideo", timelineRaw.path
-        ], control: control, captureStdout: false, progress: { time in
-            progress?(.init(fraction: 0.02 + min(1, max(0, time / plan.duration)) * 0.36, message: "全片场景与动态扫描中…"))
-        })
+        func pass1Args(hardware: Bool) -> [String] {
+            var args = [
+                "-v", "error", "-nostdin", "-n", "-progress", "pipe:1", "-stats_period", "0.25", "-nostats",
+                "-threads", threadText, "-filter_threads", threadText
+            ]
+            if hardware { args += ["-hwaccel", "videotoolbox"] }
+            args += [
+                "-ss", Planner.decimal(plan.start), "-i", source.url.path, "-t", Planner.decimal(plan.duration),
+                "-map", "0:V:0", "-vf", "fps=\(Planner.decimal(scanFPS)),scale=160:90:flags=area,format=gray",
+                "-threads:v", "1", "-f", "rawvideo", timelineRaw.path
+            ]
+            return args
+        }
+        do {
+            _ = try await ProcessRunner.run(tools.ffmpeg, pass1Args(hardware: preferHWDecode), control: control, captureStdout: false, progress: { time in
+                progress?(.init(fraction: 0.02 + min(1, max(0, time / plan.duration)) * 0.36, message: "全片场景与动态扫描中…"))
+            })
+        } catch CompressorError.engine(let message) where preferHWDecode && !control.isCancelled && Transcoder.shouldRetrySoftwareDecode(message) {
+            preferHWDecode = false
+            try? FileManager.default.removeItem(at: timelineRaw)
+            _ = try await ProcessRunner.run(tools.ffmpeg, pass1Args(hardware: false), control: control, captureStdout: false, progress: { time in
+                progress?(.init(fraction: 0.02 + min(1, max(0, time / plan.duration)) * 0.36, message: "全片场景与动态扫描中…"))
+            })
+        }
         try await control.waitUntilResumed()
         progress?(.init(fraction: 0.40, message: "定位镜头切点与亮度分布…"))
 
-        let timelineData = try Data(contentsOf: timelineRaw)
-        let smallBytes = 160 * 90
-        let tickCount = timelineData.count / smallBytes
-        let allDiffs = frameDifferences(from: timelineData, frameBytes: smallBytes)
-        let effectiveFPS = tickCount > 1 ? Double(tickCount) / plan.duration : scanFPS
+        let scan = try scanTimelineStream(at: timelineRaw, width: 160, height: 90, step: 2)
+        try? FileManager.default.removeItem(at: timelineRaw)
+        let tickCount = scan.tickCount
+        let allDiffs = scan.differences
+        let tickP90 = scan.p90s
+        let tickContrast = scan.contrasts
+        let effectiveFPS = Double(tickCount) / plan.duration
         let maxScenes = profile.windowCount >= 7 ? 20 : (profile.windowCount >= 5 ? 16 : 12)
         let spans = detectSceneSpans(
             differences: allDiffs,
@@ -417,19 +537,12 @@ public enum ContentAnalyzer {
             maxScenes: maxScenes
         )
 
-        var tickP90: [Double] = [], tickContrast: [Double] = []
-        tickP90.reserveCapacity(tickCount); tickContrast.reserveCapacity(tickCount)
-        for t in 0..<tickCount {
-            let slice = timelineData.subdata(in: (t * smallBytes)..<((t + 1) * smallBytes))
-            let (p10, p90) = lumaPercentiles(data: slice, width: 160, height: 90, step: 2)
-            tickP90.append(p90); tickContrast.append(max(0, p90 - p10))
-        }
-
-        // Pass 2: Dual-point high-resolution spatial texture verification inside each detected scene.
+        // Pass 2: High-resolution spatial texture verification inside each detected scene.
         let factor = min(1, 1280 / Double(max(source.displayWidth, source.displayHeight)))
         let w = max(4, Int(Double(source.displayWidth) * factor) / 2 * 2)
         let h = max(4, Int(Double(source.displayHeight) * factor) / 2 * 2)
         let step = max(2, Int(ceil(sqrt(Double(w * h) / 65536) / 2)) * 2)
+        let dualProbeThreshold = (plan.duration > 1200 || spans.count >= 12) ? 8.0 : 4.0
 
         var samples: [SegmentComplexitySample] = []
         samples.reserveCapacity(spans.count)
@@ -454,18 +567,30 @@ public enum ContentAnalyzer {
             let medianP90 = sceneP90s.isEmpty ? 128 : sceneP90s[sceneP90s.count / 2]
             let medianContrast = sceneContrasts.isEmpty ? 40 : sceneContrasts[sceneContrasts.count / 2]
 
-            let probeOffsets = (span.end - span.start) >= 4.0 ? [0.33, 0.67] : [0.5]
+            let probeOffsets = (span.end - span.start) >= dualProbeThreshold ? [0.33, 0.67] : [0.5]
             var detailSum = 0.0, contrastSum = 0.0, probeCount = 0
             for (pIdx, frac) in probeOffsets.enumerated() {
                 try await control.waitUntilResumed()
                 let probeTime = span.start + (span.end - span.start) * frac
                 let spatialFile = folder.appendingPathComponent("s-\(i)-\(pIdx).raw")
-                _ = try await ProcessRunner.run(tools.ffmpeg, [
-                    "-v", "error", "-nostdin", "-n", "-threads", threadText, "-filter_threads", threadText,
-                    "-ss", Planner.decimal(probeTime), "-i", source.url.path,
-                    "-map", "0:V:0", "-frames:v", "1", "-vf", "scale=\(w):\(h):flags=lanczos,format=gray",
-                    "-threads:v", "1", "-f", "rawvideo", spatialFile.path
-                ], control: control, captureStdout: false)
+                defer { try? FileManager.default.removeItem(at: spatialFile) }
+                func probeArgs(hardware: Bool) -> [String] {
+                    var args = ["-v", "error", "-nostdin", "-n", "-threads", threadText, "-filter_threads", threadText]
+                    if hardware { args += ["-hwaccel", "videotoolbox"] }
+                    args += [
+                        "-ss", Planner.decimal(probeTime), "-i", source.url.path,
+                        "-map", "0:V:0", "-frames:v", "1", "-vf", "scale=\(w):\(h):flags=lanczos,format=gray",
+                        "-threads:v", "1", "-f", "rawvideo", spatialFile.path
+                    ]
+                    return args
+                }
+                do {
+                    _ = try await ProcessRunner.run(tools.ffmpeg, probeArgs(hardware: preferHWDecode), control: control, captureStdout: false)
+                } catch CompressorError.engine(let message) where preferHWDecode && !control.isCancelled && Transcoder.shouldRetrySoftwareDecode(message) {
+                    preferHWDecode = false
+                    try? FileManager.default.removeItem(at: spatialFile)
+                    _ = try await ProcessRunner.run(tools.ffmpeg, probeArgs(hardware: false), control: control, captureStdout: false)
+                }
                 let spatialData = try Data(contentsOf: spatialFile)
                 if spatialData.count >= w * h {
                     let m = try spatialMeasurement(data: spatialData, width: w, height: h, phase: (pIdx * 2) % max(2, step), step: step)
@@ -488,26 +613,22 @@ public enum ContentAnalyzer {
         return classifySegments(samples: samples, baseSettings: baseSettings)
     }
 
-    private static func lumaPercentiles(data: Data, width w: Int, height h: Int, step: Int) -> (p10: Double, p90: Double) {
-        guard w >= 2, h >= 2, step >= 1, data.count >= w * h else { return (20, 140) }
-        return data.withUnsafeBytes { raw in
-            guard let base = raw.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return (20, 140) }
-            var histogram = [Int](repeating: 0, count: 256)
-            var count = 0
-            for y in stride(from: 0, to: h, by: step) {
-                let row = y * w
-                for x in stride(from: 0, to: w, by: step) {
-                    histogram[Int(base[row + x])] += 1; count += 1
-                }
+    private static func lumaPercentiles(base: UnsafePointer<UInt8>, width w: Int, height h: Int, step: Int) -> (p10: Double, p90: Double) {
+        var histogram = [Int](repeating: 0, count: 256)
+        var count = 0
+        for y in stride(from: 0, to: h, by: step) {
+            let row = y * w
+            for x in stride(from: 0, to: w, by: step) {
+                histogram[Int(base[row + x])] += 1; count += 1
             }
-            func at(_ fraction: Double) -> Double {
-                let target = max(1, Int(Double(count) * fraction))
-                var acc = 0
-                for v in 0..<256 { acc += histogram[v]; if acc >= target { return Double(v) } }
-                return 255
-            }
-            return (at(0.1), at(0.9))
         }
+        func at(_ fraction: Double) -> Double {
+            let target = max(1, Int(Double(count) * fraction))
+            var acc = 0
+            for v in 0..<256 { acc += histogram[v]; if acc >= target { return Double(v) } }
+            return 255
+        }
+        return (at(0.1), at(0.9))
     }
 
     public static func classifySegments(samples: [SegmentComplexitySample], baseSettings: TranscodeSettings) -> [QualitySegment] {
@@ -547,10 +668,11 @@ public enum ContentAnalyzer {
             let nextCRF = min(baseSettings.codec.maximumCRF, max(0, baseSettings.crf + item.crfDelta))
             let nextVT = min(100, max(1, baseSettings.vtQuality - Int(item.crfDelta * 3)))
             let factor = item.crfDelta <= -2 ? 1.25 : (item.crfDelta < 0 ? 1.12 : 0.8)
-            let nextKbps = min(200000, max(100, Int((Double(baseSettings.videoKbps) * factor).rounded())))
+            let peak = baseSettings.options.maxVideoKbps
+            let limit = baseSettings.usesBitrate && peak > 0 ? min(peak, 200000) : 200000
+            let nextKbps = min(limit, max(100, Int((Double(baseSettings.videoKbps) * factor).rounded())))
             return QualitySegment(
-                start: (item.start * 100).rounded() / 100,
-                end: (item.end * 100).rounded() / 100,
+                start: item.start, end: item.end,
                 crf: nextCRF, vtQuality: nextVT, videoKbps: nextKbps, label: item.label
             )
         }

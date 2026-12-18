@@ -11,21 +11,20 @@ struct WorkflowTests {
         #expect(decoded.hardwareStrategy == .automatic && decoded == EncodingControls())
         let help = """
         Encoder hevc_videotoolbox [VideoToolbox H.265 Encoder]:
-          -q:v <int> E..V....... quality
           -realtime <boolean> E..V....... real time
           -prio_speed <boolean> E..V....... prioritize speed
           -power_efficient <int> E..V....... power
              main 1 E..V....... Main Profile
         """
         let names = EngineTools.parseEncoderOptions(help)
-        #expect(names == ["q:v", "realtime", "prio_speed", "power_efficient"])
+        #expect(names == ["realtime", "prio_speed", "power_efficient"])
         #expect(EngineTools.parseEncoderOptions("Codec not found").isEmpty)
         let url = URL(fileURLWithPath: "/not-executed/ffmpeg")
         var tools = EngineTools(ffmpeg: url, ffprobe: url, encoders: ["hevc_videotoolbox", "h264_videotoolbox"], filters: [])
         var settings = TranscodeSettings(); settings.codec = .hevc; settings.encoder = .hardware; settings.qualityMode = .bitrate
         try tools.validate(settings) // Legacy bitrate mode needs no extra option probe.
         settings.qualityMode = .constant
-        #expect(throws: CompressorError.self) { try tools.validate(settings) }
+        try tools.validate(settings) // Generic -q:v is absent from encoder-specific help.
         settings.options.encoding.hardwareStrategy = .quality
         #expect(throws: CompressorError.self) { try tools.validate(settings) }
         tools.encoderOptions["hevc_videotoolbox"] = names
@@ -76,6 +75,8 @@ struct WorkflowTests {
         let settings = TranscodeSettings()
         let asset = ComparisonAsset(source: original, output: output, sourceStart: 12, settings: settings)
         var moved = original; moved.url = URL(fileURLWithPath: "/new/source.mp4")
+        moved.videoDuration = 60
+        moved.videoFrameCount = 1800
         let relocated = try #require(asset.relocatingSource(to: moved))
         #expect(relocated.source == moved && relocated.output == output)
         #expect(relocated.sourceStart == 12 && relocated.settings == settings)
@@ -191,6 +192,11 @@ struct WorkflowTests {
         #expect(segments[0].start == 20 && segments[0].end == 40 && segments[0].crf == 28 && segments[0].label == "暗场保护")
         #expect(segments[1].start == 40 && segments[1].end == 50 && segments[1].crf == 28 && segments[1].label == "高动态/高细节")
         #expect(segments[2].start == 50 && segments[2].end == 70 && segments[2].crf == 32 && segments[2].label == "静态/低复杂度")
+        var limited = settings
+        limited.qualityMode = .bitrate
+        limited.options.maxVideoKbps = 2600
+        let capped = ContentAnalyzer.classifySegments(samples: samples, baseSettings: limited)
+        #expect(capped.first?.videoKbps == 2600)
         // Fine-texture calm shot -> "细腻纹理" (CRF 29)
         let fineTextureSample = ContentAnalyzer.SegmentComplexitySample(start: 70, end: 80, motion: 0.7, detail: 4.0, contrast: 70, p90Luma: 150)
         let withTexture = ContentAnalyzer.classifySegments(samples: samples + [fineTextureSample], baseSettings: settings)
@@ -215,7 +221,7 @@ struct WorkflowTests {
         let seg2 = QualitySegment(start: 70, end: 85, crf: 33, label: "片尾")
         settings.options.qualitySegments = [seg2, seg1]
         let plan = try Planner.resolve(source, settings)
-        #expect(plan.warnings.contains { $0.contains("2 个分段质量覆盖") })
+        #expect(plan.warnings.contains(L10n.fmt("视频将分 %lld 段编码后拼接，大小按各段时长和质量估算。", 5)))
 
         let chunks = QualitySegment.resolveChunks(segments: [seg2, seg1], planStart: 0, planDuration: 100, baseSettings: settings)
         #expect(chunks.count == 5)
@@ -253,7 +259,79 @@ struct WorkflowTests {
         #expect(muxArgs[vCodec + 1] == "copy")
         let maps = muxArgs.indices.filter { muxArgs[$0] == "-map" }.map { muxArgs[$0 + 1] }
         #expect(maps == ["0:v:0", "1:a:0"])
+        let videoMetadata = try #require(muxArgs.firstIndex(of: "-map_metadata:s:v:0"))
+        #expect(muxArgs[videoMetadata + 1] == "1:s:V:0")
         #expect(PresetLibrary.portable(settings).options.qualitySegments == nil)
+    }
+
+    @Test func trialWindowsUseTrimmedSegmentQualityAndRespectBoundaries() throws {
+        let source = MediaInfo(url: URL(fileURLWithPath: "/tmp/source.mp4"), width: 1920, height: 1080, fps: 30, duration: 80)
+        var settings = TranscodeSettings()
+        settings.trimStart = 20
+        settings.trimEnd = 60
+        settings.codec = .hevc
+        settings.encoder = .hardware
+        settings.options.qualitySegments = [QualitySegment(start: 39.5, end: 40.5, crf: 63, vtQuality: 80)]
+        let plan = try Planner.resolve(source, settings)
+        let quick = try #require(EstimateSampling.quick.trialWindows(plan: plan, settings: settings).first)
+        #expect(quick.start == 39.5 && quick.duration == 1)
+        #expect(quick.settings.vtQuality == 80 && quick.settings.crf == settings.crf)
+        #expect(quick.settings.options.qualitySegments == nil)
+        let windows = EstimateSampling.representative.trialWindows(plan: plan, settings: settings)
+        #expect(windows.map { $0.settings.vtQuality } == [65, 80, 65])
+        #expect(windows.map(\.duration) == [4, 1, 4])
+        #expect(TrialFeedback.adjustedCRF(settings, favorQuality: false) == nil)
+        settings.trimEnd = 32
+        let shorter = try Planner.resolve(source, settings)
+        let adjacent = EstimateSampling.representative.trialWindows(plan: shorter, settings: settings)
+        #expect(adjacent.map(\.start) == [20, 24, 28])
+    }
+
+    @Test func segmentedBitrateEstimatesUseDurationAndRejectExcessPeak() throws {
+        let source = MediaInfo(url: URL(fileURLWithPath: "/tmp/source.mp4"), width: 1280, height: 720, fps: 30, duration: 100)
+        var settings = TranscodeSettings()
+        settings.qualityMode = .bitrate
+        settings.videoKbps = 2000
+        settings.trimStart = 20
+        settings.trimEnd = 60
+        settings.options.qualitySegments = [QualitySegment(start: 10, end: 30, videoKbps: 4000)]
+        let segmented = try Planner.resolve(source, settings)
+        var average = settings
+        average.options.qualitySegments = nil
+        average.videoKbps = 2500
+        let reference = try Planner.resolve(source, average)
+        #expect(segmented.expectedBytes == reference.expectedBytes)
+        settings.options.maxVideoKbps = 3000
+        #expect(throws: CompressorError.self) { try Planner.resolve(source, settings) }
+    }
+
+    @Test func newSegmentsStayWithinFreeTrimmedIntervals() {
+        var settings = TranscodeSettings()
+        settings.trimStart = 5
+        settings.options.qualitySegments = [QualitySegment(start: 6, end: 12)]
+        #expect(QualitySegment.availableRange(in: settings, sourceDuration: 12, playhead: 9) == (5.0..<6.0))
+        settings.options.qualitySegments = [QualitySegment(start: 5, end: 12)]
+        #expect(QualitySegment.availableRange(in: settings, sourceDuration: 12.4, playhead: 9) == nil)
+        #expect(QualitySegment.availableRange(in: settings, sourceDuration: 12.876, playhead: 9) == (12..<12.876))
+    }
+
+    @Test func softwareDecodeRetryRequiresDecoderFailure() {
+        #expect(Transcoder.shouldRetrySoftwareDecode("Device setup failed for decoder on input stream #0:0"))
+        #expect(Transcoder.shouldRetrySoftwareDecode("Failed setup for format videotoolbox: hwaccel initialisation returned error"))
+        #expect(!Transcoder.shouldRetrySoftwareDecode("No space left on device"))
+        #expect(!Transcoder.shouldRetrySoftwareDecode("Error opening encoder hevc_videotoolbox"))
+        #expect(!Transcoder.shouldRetrySoftwareDecode("Hardware accelerator failed to decode picture\nError writing trailer: No space left on device"))
+        let error = CompressorError.engine("-q:v qscale not available for encoder.")
+        #expect(error.errorDescription?.contains("qscale not available") == true)
+    }
+
+    @Test func segmentProgressUsesLocalFrameCountersAndCumulativeTime() {
+        let tracker = EncodingProgressTracker(duration: 10)
+        _ = tracker.updateSegment(time: 1, frames: 30, elapsed: 1, completed: 20, total: 40, priorElapsed: 18)
+        let next = tracker.updateSegment(time: 3, frames: 90, elapsed: 2, completed: 20, total: 40, priorElapsed: 18)
+        #expect(next.elapsed == 20 && next.fps == 60 && next.speed == 2)
+        #expect(next.eta == 8.5)
+        #expect(abs(next.fraction - 0.94 * 23 / 40) < 0.0001)
     }
 
     @Test func qualityRecommendationPresetsAndAdaptiveSamplingScaleCorrectly() {
@@ -937,5 +1015,252 @@ struct WorkflowTests {
         cancelled.cancel()
         do { _ = try await cancelled.value; Issue.record("Paused process should cancel") }
         catch is CancellationError { }
+    }
+
+    @Test func legacyHardwareSettingsMigrateToBitrateWithoutSilentCQFlip() throws {
+        // Legacy pre-v2 JSON: hardware encoder + constant qualityMode + no settingsVersion + no hardwareQuality
+        let legacyJSON = """
+        {
+          "codec": "HEVC",
+          "encoder": "硬件 · 速度优先",
+          "container": "MP4",
+          "qualityMode": "恒定质量",
+          "crf": 28,
+          "videoKbps": 4200,
+          "preset": "medium"
+        }
+        """
+        let migrated = try JSONDecoder().decode(TranscodeSettings.self, from: Data(legacyJSON.utf8))
+        #expect(migrated.encoder == .hardware)
+        #expect(migrated.qualityMode == .bitrate)
+        #expect(migrated.usesBitrate)
+        #expect(migrated.videoKbps == 4200)
+        #expect(migrated.settingsVersion == TranscodeSettings.currentSettingsVersion)
+
+        var versioned = try #require(JSONSerialization.jsonObject(with: Data(legacyJSON.utf8)) as? [String: Any])
+        versioned["settingsVersion"] = 1
+        let v1 = try JSONDecoder().decode(TranscodeSettings.self, from: JSONSerialization.data(withJSONObject: versioned))
+        #expect(v1.usesBitrate && v1.videoKbps == 4200)
+        versioned["hardwareQuality"] = 72
+        let explicitQuality = try JSONDecoder().decode(TranscodeSettings.self, from: JSONSerialization.data(withJSONObject: versioned))
+        #expect(!explicitQuality.usesBitrate && explicitQuality.vtQuality == 72)
+
+        // Current v2 JSON: hardware encoder + constant qualityMode stays constant (-q:v)
+        var modern = TranscodeSettings()
+        modern.codec = .hevc
+        modern.encoder = .hardware
+        modern.qualityMode = .constant
+        let encoded = try JSONEncoder().encode(modern)
+        let decodedModern = try JSONDecoder().decode(TranscodeSettings.self, from: encoded)
+        #expect(decodedModern.encoder == .hardware)
+        #expect(decodedModern.qualityMode == .constant)
+        #expect(!decodedModern.usesBitrate)
+        #expect(decodedModern.vtQuality == 65)
+
+        // Legacy v1 preset archive with hardware bitrate job must also migrate cleanly
+        let legacyPresetJSON = """
+        {
+          "format": "easycompressor.presets",
+          "schemaVersion": 1,
+          "presets": [
+            {
+              "id": "11111111-1111-1111-1111-111111111111",
+              "name": "旧硬件预设",
+              "settings": \(legacyJSON)
+            }
+          ]
+        }
+        """
+        let presets = try PresetLibrary.decode(Data(legacyPresetJSON.utf8))
+        #expect(presets.count == 1)
+        #expect(presets[0].settings.qualityMode == .bitrate)
+    }
+
+    @Test func outputVideoIntegrityChecksDurationFramesAndTimestamps() async throws {
+        let source = MediaInfo(url: URL(fileURLWithPath: "/tmp/src.mp4"), width: 1920, height: 1080, fps: 30, duration: 10, bytes: 10_000_000)
+        var settings = TranscodeSettings(); settings.codec = .h264
+        let plan = try Planner.resolve(source, settings)
+
+        // 1. Clean monotonic packet stream passes and reports integrity summary
+        var goodData = Data()
+        for i in 0..<300 {
+            let t = Planner.decimal(Double(i) / 30.0)
+            goodData.append(contentsOf: "packet|pts_time=\(t)|dts_time=\(t)|duration_time=0.033333\n".utf8)
+        }
+        let goodSummary = try await OutputVerification.summarizeVideoPackets(goodData)
+        #expect(goodSummary.frameCount == 300)
+        #expect(goodSummary.nonMonotonicDTSCount == 0)
+        let goodOutput = MediaInfo(url: URL(fileURLWithPath: "/tmp/out.mp4"), width: 1920, height: 1080, fps: 30, duration: 10, bytes: 3_000_000)
+        let notes = try OutputVerification.videoIntegrity(source: source, plan: plan, output: goodOutput, packetSummary: goodSummary, segmented: true)
+        #expect(notes.contains(L10n.fmt("已检查 %lld 个视频包，视频时长 %.2f 秒。", 300, 10.0)))
+
+        var audioTail = source
+        audioTail.videoDuration = 6
+        var shorterVideo = goodOutput
+        shorterVideo.videoDuration = 6
+        shorterVideo.videoFrameCount = 180
+        _ = try OutputVerification.videoIntegrity(source: audioTail, plan: plan, output: shorterVideo)
+
+        // 2. Truncated video hidden behind intact 10s container/audio duration must fail
+        var truncatedOutput = goodOutput
+        truncatedOutput.videoDuration = 6.2
+        #expect(throws: CompressorError.self) {
+            try OutputVerification.videoIntegrity(source: source, plan: plan, output: truncatedOutput, packetSummary: nil, segmented: false)
+        }
+
+        // 3. Severely short frame count must fail
+        let shortSummary = VideoPacketSummary(frameCount: 120, firstPTS: 0, lastPTS: 9.9, duration: 9.93, nonMonotonicDTSCount: 0, maxPTSGap: 0.08)
+        #expect(throws: CompressorError.self) {
+            try OutputVerification.videoIntegrity(source: source, plan: plan, output: goodOutput, packetSummary: shortSummary, segmented: true)
+        }
+
+        // 4. Non-monotonic DTS across a segment seam must fail
+        let badDTS = """
+        packet|pts_time=0.000|dts_time=0.000|duration_time=0.033
+        packet|duration_time=0.033|dts_time=2.000|pts_time=2.000
+        packet|pts_time=1.950|dts_time=1.950|duration_time=0.033
+        """
+        let badSummary = try await OutputVerification.summarizeVideoPackets(Data(badDTS.utf8))
+        #expect(badSummary.nonMonotonicDTSCount == 1)
+        let regressedSummary = VideoPacketSummary(frameCount: 300, firstPTS: 0, lastPTS: 9.97, duration: 10.0, nonMonotonicDTSCount: 1, maxPTSGap: 0.04)
+        #expect(throws: CompressorError.self) {
+            try OutputVerification.videoIntegrity(source: source, plan: plan, output: goodOutput, packetSummary: regressedSummary, segmented: true)
+        }
+    }
+
+    @Test func packetScanHandlesChunkBoundariesReorderingAndCancellation() async throws {
+        var data = Data()
+        for i in 0..<6000 {
+            let t = Planner.decimal(Double(i) / 30)
+            let pts = Planner.decimal(Double(i ^ 1) / 30)
+            data.append(contentsOf: "packet|pts_time=\(pts)|dts_time=\(t)|duration_time=0.033333\n".utf8)
+        }
+        let summary = try await OutputVerification.summarizeVideoPackets(data)
+        #expect(summary.frameCount == 6000 && summary.nonMonotonicDTSCount == 0)
+        #expect(abs((summary.duration ?? 0) - 200) < 0.001)
+        #expect((summary.maxPTSGap ?? 1) < 0.034)
+        #expect(!summary.hasMixedIntervals)
+        var mixed = Data()
+        for index in 0..<84 {
+            let t = index < 24 ? Double(index) / 24 : 1.0 + Double(index - 24) / 60
+            mixed.append(contentsOf: "packet|pts_time=\(Planner.decimal(t))|dts_time=N/A\n".utf8)
+        }
+        let variable = try await OutputVerification.summarizeVideoPackets(mixed)
+        #expect(variable.hasMixedIntervals)
+        let source = MediaInfo(url: URL(fileURLWithPath: "/tmp/vfr.mkv"), width: 1280, height: 720, fps: 60, duration: 2)
+        let plan = try Planner.resolve(source, TranscodeSettings())
+        _ = try OutputVerification.videoIntegrity(source: source, plan: plan, output: source, packetSummary: variable, segmented: true)
+        let control = EncodingControl()
+        control.cancel()
+        await #expect(throws: CancellationError.self) {
+            try await OutputVerification.summarizeVideoPackets(data, control: control)
+        }
+        await #expect(throws: CompressorError.self) {
+            try await OutputVerification.summarizeVideoPackets(Data("packet|pts_time=N/A".utf8))
+        }
+    }
+
+    @Test func streamingTimelineScanMatchesInMemoryDiffAndHandlesLongDurationFPS() throws {
+        // 1. Scan FPS tapering for short, medium, and 2-hour long videos
+        #expect(ContentAnalyzer.timelineScanFPS(for: 60) == 2.0)
+        #expect(abs(ContentAnalyzer.timelineScanFPS(for: 3600) - 1.0) < 0.001)
+        #expect(abs(ContentAnalyzer.timelineScanFPS(for: 7200) - 0.5) < 0.001)
+        #expect(abs(ContentAnalyzer.timelineScanFPS(for: 14400) - 0.25) < 0.001)
+
+        // 2. Streaming scan must match in-memory frameDifferences and reject truncated raw files
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("compressor-stream-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let w = 16, h = 10, frameBytes = w * h
+        var raw = Data()
+        for f in 0..<70 {
+            let luma = UInt8((f * 7) % 240)
+            raw.append(contentsOf: [UInt8](repeating: luma, count: frameBytes))
+        }
+        let file = folder.appendingPathComponent("timeline.raw")
+        try raw.write(to: file)
+
+        let expectedDiffs = ContentAnalyzer.frameDifferences(from: raw, frameBytes: frameBytes)
+        let scanned = try ContentAnalyzer.scanTimelineStream(at: file, width: w, height: h, step: 2)
+        #expect(scanned.tickCount == 70)
+        #expect(scanned.differences.count == expectedDiffs.count)
+        for (a, b) in zip(scanned.differences, expectedDiffs) {
+            #expect(abs(a - b) < 0.001)
+        }
+        #expect(scanned.p90s.count == 70 && scanned.contrasts.count == 70)
+
+        let truncated = folder.appendingPathComponent("truncated.raw")
+        try raw.prefix(frameBytes * 3 + 5).write(to: truncated)
+        #expect(throws: CompressorError.self) {
+            _ = try ContentAnalyzer.scanTimelineStream(at: truncated, width: w, height: h, step: 2)
+        }
+    }
+
+    @Test func hardwareTrialCalibrationAdjustsVTQualityFromActualRatio() {
+        var settings = TranscodeSettings()
+        settings.codec = .hevc
+        settings.encoder = .hardware
+        settings.qualityMode = .constant
+        settings.vtQuality = 65
+
+        let source = MediaInfo(url: URL(fileURLWithPath: "/tmp/in.mp4"), width: 1920, height: 1080, fps: 30, duration: 60, bytes: 100_000_000)
+        var segmented = settings
+        segmented.options.qualitySegments = [QualitySegment(start: 20, end: 40, vtQuality: 80)]
+        var sample = source
+        sample.duration = 2
+        let segmentEstimate = SizeEstimate(lower: 30_000_000, upper: 40_000_000, sampleSeconds: 2, method: "test",
+                                           previews: [ComparisonAsset(source: source, output: sample, sourceStart: 29, settings: segmented)])
+        let segmentFeedback = TrialFeedback.make(source: source, settings: segmented, estimate: segmentEstimate)
+        #expect(segmentFeedback?.samplesUseSegmentQuality == true)
+        #expect(TrialFeedback.adjustedVTQuality(segmented, favorQuality: true, feedback: segmentFeedback) == nil)
+
+        // Large trial output (>= 95% of source): stepping down for smaller size should take a larger step (-10 -> 55)
+        let oversized = SizeEstimate(lower: 96_000_000, upper: 115_000_000, sampleSeconds: 2, method: "test")
+        let overFeedback = TrialFeedback.make(source: source, settings: settings, estimate: oversized)
+        #expect(TrialFeedback.adjustedVTQuality(settings, favorQuality: false, feedback: overFeedback) == 55)
+        #expect(TrialFeedback.adjustedVTQuality(settings, favorQuality: true, feedback: overFeedback) == 69)
+
+        // Small trial output (<= 35% of source): stepping up for better quality should take a larger step (+10 -> 75)
+        let compact = SizeEstimate(lower: 20_000_000, upper: 32_000_000, sampleSeconds: 2, method: "test")
+        let compactFeedback = TrialFeedback.make(source: source, settings: settings, estimate: compact)
+        #expect(TrialFeedback.adjustedVTQuality(settings, favorQuality: true, feedback: compactFeedback) == 75)
+        #expect(TrialFeedback.adjustedVTQuality(settings, favorQuality: false, feedback: compactFeedback) == 61)
+
+        // Clamping at boundaries and nil for bitrate/software
+        settings.vtQuality = 100
+        #expect(TrialFeedback.adjustedVTQuality(settings, favorQuality: true, feedback: compactFeedback) == nil)
+        settings.qualityMode = .bitrate
+        #expect(TrialFeedback.adjustedVTQuality(settings, favorQuality: false, feedback: overFeedback) == nil)
+    }
+
+    @Test func benchmarkMatrixAndMetricParsersWorkWithoutFFmpeg() {
+        var base = TranscodeSettings()
+        base.preset = "fast"
+        base.options.encoding.speedOverride = 5
+        base.options.encoding.bFrames = 2
+        let matrix = BenchmarkCase.m5ProMatrix(base: base, vtQuality: 65, hevcCRF: 24, h264CRF: 21)
+        #expect(matrix.count == 8)
+        #expect(matrix.allSatisfy { $0.settings.preset == "medium" && $0.settings.options.encoding.speedOverride == -1 })
+        #expect(matrix.allSatisfy { $0.settings.options.encoding.bFrames == -1 })
+        #expect(matrix.contains { $0.id == "hevc-vt-auto-swdec" && !$0.settings.options.encoding.useHardwareDecoding })
+        #expect(matrix.contains { $0.id == "hevc-vt-quality-hwdec" && $0.settings.options.encoding.hardwareStrategy == .quality })
+        #expect(matrix.contains { $0.id == "hevc-sw-medium" && $0.settings.encoder == .software })
+
+        let ssimLog = "[Parsed_ssim_0 @ 0x1] SSIM Y:0.985120 (18.27 dB) U:0.992100 (21.02 dB) V:0.991800 (20.86 dB) All:0.987390 (18.99 dB)\n"
+        let psnrLog = "[Parsed_psnr_0 @ 0x1] PSNR y:41.25 u:45.10 v:44.80 average:42.34 min:39.10 max:48.20\n"
+        #expect(abs((EncodingBenchmark.parseSSIM(ssimLog) ?? 0) - 0.987390) < 0.00001)
+        #expect(abs((EncodingBenchmark.parsePSNR(psnrLog) ?? 0) - 42.34) < 0.001)
+
+        let report = BenchmarkReport(
+            sourceName: "clip.mp4",
+            sourceSummary: "1920×1080 · 30 fps · 0:10 · H264 · 20 MB",
+            ffmpegPath: "/opt/homebrew/bin/ffmpeg",
+            results: [
+                BenchmarkResult(caseID: "a", label: "HEVC VT", elapsedSeconds: 1.25, realtimeMultiplier: 8.0, outputBytes: 8_000_000, sizeRatio: 0.4, videoBitRateKbps: 6400, fellBackToSoftwareDecode: false, ssimAll: 0.9874, psnrAverage: 42.34)
+            ]
+        )
+        let md = report.markdownSummary()
+        #expect(md.contains("HEVC VT") && md.contains("0.9874") && md.contains("42.34 dB"))
     }
 }

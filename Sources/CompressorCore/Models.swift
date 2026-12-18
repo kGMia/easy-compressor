@@ -3,7 +3,11 @@ import Foundation
 public enum CompressorError: LocalizedError, Sendable {
     case invalid(String), engine(String)
     public var errorDescription: String? {
-        switch self { case .invalid(let s), .engine(let s): s }
+        switch self {
+        case .engine(let s) where s.localizedCaseInsensitiveContains("qscale not available"):
+            L10n.tr("当前 FFmpeg 不支持硬件恒定质量，请使用原生 Apple 芯片版本或切换到目标码率。") + "\n" + s
+        case .invalid(let s), .engine(let s): s
+        }
     }
 }
 
@@ -78,8 +82,11 @@ public struct MediaInfo: Codable, Sendable, Equatable {
     public var videoProfile: String?
     public var videoLevel: Int?
     public var fieldOrder: String?
+    public var videoDuration: Double?
+    public var videoFrameCount: Int?
     /// Present only for outputs verified by this version, not ordinary metadata probes.
     public var verificationNotes: [String]?
+    public var usedSoftwareDecodeFallback: Bool?
     public var bitDepth: Int {
         if pixelFormat.contains("10") || pixelFormat.contains("p010") { return 10 }
         if pixelFormat.contains("12") { return 12 }
@@ -127,6 +134,8 @@ public enum EncodingSpeed: String, CaseIterable, Codable, Sendable {
 }
 
 public struct TranscodeSettings: Codable, Sendable, Equatable {
+    public static let currentSettingsVersion = 2
+    public var settingsVersion: Int? = TranscodeSettings.currentSettingsVersion
     public var codec: VideoCodec = .av1
     public var encoder: EncoderMode = .software
     public var container: Container = .mp4
@@ -163,6 +172,46 @@ public struct TranscodeSettings: Codable, Sendable, Equatable {
         set { advanced = newValue }
     }
     public init() {}
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let storedVersion = try c.decodeIfPresent(Int.self, forKey: .settingsVersion)
+        codec = try c.decodeIfPresent(VideoCodec.self, forKey: .codec) ?? .av1
+        encoder = try c.decodeIfPresent(EncoderMode.self, forKey: .encoder) ?? .software
+        container = try c.decodeIfPresent(Container.self, forKey: .container) ?? .mp4
+        var decodedQualityMode = try c.decodeIfPresent(QualityMode.self, forKey: .qualityMode) ?? .constant
+        crf = try c.decodeIfPresent(Double.self, forKey: .crf) ?? 30
+        hardwareQuality = try c.decodeIfPresent(Int.self, forKey: .hardwareQuality)
+        videoKbps = try c.decodeIfPresent(Int.self, forKey: .videoKbps) ?? 2500
+        preset = try c.decodeIfPresent(String.self, forKey: .preset) ?? "medium"
+        sizeRule = try c.decodeIfPresent(SizeRule.self, forKey: .sizeRule) ?? .keep
+        scale = try c.decodeIfPresent(Double.self, forKey: .scale) ?? 0.5
+        longEdge = try c.decodeIfPresent(Int.self, forKey: .longEdge) ?? 1920
+        threshold = try c.decodeIfPresent(Int.self, forKey: .threshold) ?? 1920
+        fpsRule = try c.decodeIfPresent(FPSRule.self, forKey: .fpsRule) ?? .keep
+        fpsScale = try c.decodeIfPresent(Double.self, forKey: .fpsScale) ?? 0.5
+        maxFPS = try c.decodeIfPresent(Double.self, forKey: .maxFPS) ?? 30
+        audioMode = try c.decodeIfPresent(AudioMode.self, forKey: .audioMode) ?? .copy
+        audioKbps = try c.decodeIfPresent(Int.self, forKey: .audioKbps) ?? 160
+        scaling = try c.decodeIfPresent(Scaling.self, forKey: .scaling) ?? .lanczos
+        trimStart = try c.decodeIfPresent(Double.self, forKey: .trimStart) ?? 0
+        trimEnd = try c.decodeIfPresent(Double.self, forKey: .trimEnd) ?? 0
+        cropLeft = try c.decodeIfPresent(Int.self, forKey: .cropLeft) ?? 0
+        cropRight = try c.decodeIfPresent(Int.self, forKey: .cropRight) ?? 0
+        cropTop = try c.decodeIfPresent(Int.self, forKey: .cropTop) ?? 0
+        cropBottom = try c.decodeIfPresent(Int.self, forKey: .cropBottom) ?? 0
+        rotation = try c.decodeIfPresent(Rotation.self, forKey: .rotation) ?? .none
+        denoise = try c.decodeIfPresent(Bool.self, forKey: .denoise) ?? false
+        deinterlace = try c.decodeIfPresent(Bool.self, forKey: .deinterlace) ?? false
+        videoFilter = try c.decodeIfPresent(String.self, forKey: .videoFilter) ?? ""
+        audioFilter = try c.decodeIfPresent(String.self, forKey: .audioFilter) ?? ""
+        advanced = try c.decodeIfPresent(AdvancedSettings.self, forKey: .advanced)
+        // Legacy queues/presets predating hardware constant quality (-q:v) always encoded hardware jobs in bitrate mode.
+        if (storedVersion ?? 1) < 2 && encoder == .hardware && decodedQualityMode == .constant && hardwareQuality == nil {
+            decodedQualityMode = .bitrate
+        }
+        qualityMode = decodedQualityMode
+        settingsVersion = max(storedVersion ?? Self.currentSettingsVersion, Self.currentSettingsVersion)
+    }
     public var vtQuality: Int {
         get { hardwareQuality ?? 65 }
         set { hardwareQuality = newValue == 65 ? nil : newValue }
@@ -180,6 +229,7 @@ public struct TranscodeSettings: Codable, Sendable, Equatable {
         switch codec { case .h264: return "libx264"; case .hevc: return "libx265"; case .av1: return "libsvtav1"; case .vp9: return "libvpx-vp9" }
     }
     public var usesBitrate: Bool { qualityMode == .bitrate }
+    public var usesCRF: Bool { encoder == .software && qualityMode == .constant }
 }
 
 public struct ResolvedPlan: Sendable {

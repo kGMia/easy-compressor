@@ -166,7 +166,7 @@ struct JobDetailView: View {
                                  tools: store.tools,
                                  trimStart: showOutput ? 0 : job.settings.trimStart, trimEnd: showOutput ? 0 : job.settings.trimEnd,
                                  suspended: store.comparisonRequest != nil || store.sourceRecoveryRequest != nil || quickLookURL != nil,
-                                 playhead: $store.playhead)
+                                 playhead: $store.playhead, timelineSeek: store.timelineSeek)
                     HStack {
                         HStack(spacing: 8) {
                             Button("设为入点") { store.change { $0.trimStart = min(store.playhead, max(0, job.source.duration - 0.1)) } }
@@ -180,6 +180,29 @@ struct JobDetailView: View {
                         }.controlSize(.small).help("用 macOS 快速查看当前原片或输出；格式支持取决于系统。")
                         Picker("预览", selection: $showOutput) { Text("原文件").tag(false); Text("输出").tag(true) }
                             .pickerStyle(.segmented).frame(width: 150).disabled(job.result == nil)
+                    }
+                    if let segments = job.settings.options.qualitySegments, !segments.isEmpty {
+                        QualitySegmentTimelineView(
+                            segments: segments,
+                            sourceDuration: job.source.duration,
+                            settings: job.settings,
+                            playhead: store.playhead,
+                            canSeek: !showOutput && !store.isBusy,
+                            onSeek: store.seekSource(to:),
+                            compact: false,
+                            onCommit: { updated in
+                                store.change { current in
+                                    var list = current.options.qualitySegments ?? []
+                                    if let idx = list.firstIndex(where: { $0.id == updated.id }) {
+                                        list[idx] = updated
+                                        list.sort { $0.start < $1.start }
+                                        current.options.qualitySegments = list
+                                    }
+                                }
+                            }
+                        )
+                        .padding(.horizontal, 4)
+                        .padding(.top, 2)
                     }
                 }
                 quickActions
@@ -197,7 +220,10 @@ struct JobDetailView: View {
                             DisclosureGroup("试编码反馈 · \(feedback.headline)") {
                                 VStack(alignment: .leading, spacing: 8) {
                                     Text(feedback.detail).foregroundStyle(.secondary)
-                                    if !job.settings.usesBitrate {
+                                    if feedback.samplesUseSegmentQuality {
+                                        Text("采样包含独立质量分段，请在分段设置中调整后重新试编码。")
+                                            .foregroundStyle(.secondary)
+                                    } else if job.settings.usesCRF {
                                         HStack {
                                             Button("画质不足：CRF −2") { store.adjustTrialQuality(id: job.id, favorQuality: true) }
                                                 .disabled(TrialFeedback.adjustedCRF(job.settings, favorQuality: true) == nil)
@@ -206,7 +232,62 @@ struct JobDetailView: View {
                                         }.controlSize(.small).disabled(!store.canStartWork)
                                         Text("调整后需重新试编码。其他设置保持不变。")
                                             .foregroundStyle(.secondary)
-                                    } else { Text("目标码率模式请在右侧调整视频码率，再重新试编码。").foregroundStyle(.secondary) }
+                                    } else if job.settings.usesBitrate {
+                                        Text("目标码率模式请在右侧调整视频码率，再重新试编码。").foregroundStyle(.secondary)
+                                    } else {
+                                        let higher = TrialFeedback.adjustedVTQuality(job.settings, favorQuality: true, feedback: feedback)
+                                        let smaller = TrialFeedback.adjustedVTQuality(job.settings, favorQuality: false, feedback: feedback)
+                                        HStack {
+                                            Button(higher.map { L10n.fmt("画质不足：硬件质量 → %lld", $0) } ?? L10n.tr("已达最高硬件质量")) {
+                                                store.adjustTrialQuality(id: job.id, favorQuality: true)
+                                            }.disabled(higher == nil)
+                                            Button(smaller.map { L10n.fmt("画质满意，试更小：硬件质量 → %lld", $0) } ?? L10n.tr("已达最低硬件质量")) {
+                                                store.adjustTrialQuality(id: job.id, favorQuality: false)
+                                            }.disabled(smaller == nil)
+                                        }.controlSize(.small).disabled(!store.canStartWork)
+                                        Text("步进幅度结合本次试编码体积占比校准，调整后需重新试编码。")
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }.padding(.top, 6)
+                            }.font(.caption)
+                        }
+                        let trialHistory = store.trialHistory(for: job)
+                        if !trialHistory.isEmpty {
+                            DisclosureGroup(L10n.fmt("试编码参数对比（%lld 次）", trialHistory.count)) {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
+                                        GridRow {
+                                            Text("参数").foregroundStyle(.secondary)
+                                            Text("预计体积").foregroundStyle(.secondary)
+                                            Text("占原片").foregroundStyle(.secondary)
+                                            Text("采样").foregroundStyle(.secondary)
+                                            Text("").foregroundStyle(.secondary)
+                                        }.font(.caption2)
+                                        Divider().gridCellColumns(5)
+                                        ForEach(trialHistory) { entry in
+                                            let isCurrent = entry.settings == job.settings
+                                            GridRow {
+                                                Text(entry.parameterSummary)
+                                                    .fontWeight(isCurrent ? .semibold : .regular)
+                                                Text(entry.sizeRangeText).monospacedDigit()
+                                                Text(entry.ratioRangeText ?? "—").monospacedDigit()
+                                                Text(LocalizedStringKey(entry.sampling.rawValue))
+                                                    .foregroundStyle(.secondary)
+                                                if isCurrent {
+                                                    Text("当前").font(.caption2).foregroundStyle(.secondary)
+                                                } else {
+                                                    Button("应用") { store.applyTrialHistory(entry) }
+                                                        .controlSize(.mini).disabled(!store.canStartWork)
+                                                }
+                                            }
+                                        }
+                                    }
+                                    HStack {
+                                        Spacer()
+                                        Button("清除对比记录", role: .destructive) {
+                                            store.clearTrialHistory(for: job.id)
+                                        }.controlSize(.mini).buttonStyle(.borderless)
+                                    }
                                 }.padding(.top, 6)
                             }.font(.caption)
                         }
@@ -378,18 +459,17 @@ struct JobDetailView: View {
                 Text("推荐保留现有尺寸和帧率；降采样需单独采用。").font(.caption).foregroundStyle(.secondary)
                 if let analysis = job.analysis {
                     AnalysisSummary(analysis: analysis)
-                    let quality = Planner.recommend(job.source, settings: job.settings, analysis: analysis, preset: store.qualityRecommendationPreset)
-                    HStack {
-                        Label("建议质量 · CRF \(Int(quality.crf))", systemImage: "slider.horizontal.3")
-                            .font(.subheadline.weight(.medium)).monospacedDigit()
-                        Spacer()
-                        Button("仅采用建议质量", action: store.recommendSelectedQuality)
-                            .disabled(store.isBusy || job.settings.usesBitrate)
+                    if job.settings.usesCRF {
+                        let quality = Planner.recommend(job.source, settings: job.settings, analysis: analysis, preset: store.qualityRecommendationPreset)
+                        HStack {
+                            Label("建议质量 · CRF \(Int(quality.crf))", systemImage: "slider.horizontal.3")
+                                .font(.subheadline.weight(.medium)).monospacedDigit()
+                            Spacer()
+                            Button("仅采用建议质量", action: store.recommendSelectedQuality)
+                                .disabled(!store.canStartWork)
+                        }
+                        DisclosureGroup("质量建议依据") { Text(quality.explanation).font(.caption).foregroundStyle(.secondary) }
                     }
-                    if job.settings.usesBitrate {
-                        Text("当前使用目标码率；切换到软件恒定质量后可采用 CRF 建议。").font(.caption).foregroundStyle(.secondary)
-                    }
-                    DisclosureGroup("质量建议依据") { Text(quality.explanation).font(.caption).foregroundStyle(.secondary) }
                     HStack {
                         if analysis.suggestsHalfSize { Button("尝试半尺寸 · Lanczos") { store.change { $0.sizeRule = .ratio; $0.scale = 0.5; $0.scaling = .lanczos } } }
                         if let fps = analysis.suggestedFPS { Button("尝试 \(Display.fps(fps)) fps") { store.change { $0.fpsRule = .limit; $0.maxFPS = fps } } }

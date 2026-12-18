@@ -37,18 +37,14 @@ public final class EncodingControl: Sendable {
     }
     private func failedLaunch() { state.withLock { $0.launching = false } }
     private func attach(_ identifier: Int32?) {
-        let signal: (Int32, Bool)? = state.withLock { s in
+        state.withLock { s in
             s.launching = false; s.pid = identifier
             s.started = ProcessInfo.processInfo.systemUptime; s.pausedSeconds = 0
             s.pausedAt = s.paused ? s.started : nil
-            guard let pid = identifier else { return nil }
-            if s.cancelled { return (pid, true) }
-            if s.paused { return (pid, false) }
-            return nil
-        }
-        if let (pid, isCancel) = signal {
-            if isCancel { kill(pid, SIGCONT); kill(pid, SIGTERM) }
-            else { kill(pid, SIGSTOP) }
+            // Serialize launch-time SIGSTOP with resume/cancel so a late stop cannot strand the child.
+            guard let pid = identifier else { return }
+            if s.cancelled { kill(pid, SIGCONT); kill(pid, SIGTERM) }
+            else if s.paused { kill(pid, SIGSTOP) }
         }
     }
     func detach(terminating: Bool = false) {
@@ -148,6 +144,28 @@ public enum EstimateSampling: String, CaseIterable, Sendable {
         if self == .quick { return (1, min(duration, min(2, 60 / max(1, fps)))) }
         return (duration < 12 ? 1 : 3, min(4, duration))
     }
+
+    func trialWindows(plan: ResolvedPlan, settings: TranscodeSettings) -> [ResolvedQualityChunk] {
+        let (count, length) = windows(duration: plan.duration, fps: plan.fps)
+        let chunks = QualitySegment.resolveChunks(segments: settings.options.qualitySegments ?? [],
+                                                  planStart: plan.start, planDuration: plan.duration, baseSettings: settings)
+        // Give each sample its own time range. A 12 s clip can supply three distinct 4 s samples.
+        let span = plan.duration / Double(count)
+        var result: [ResolvedQualityChunk] = []
+        for index in 0..<count {
+            let left = plan.start + Double(index) * span
+            let center = left + span / 2
+            guard var window = chunks.first(where: { center >= $0.start && center < $0.start + $0.duration }) else { continue }
+            let lower = max(left, window.start)
+            let upper = min(left + span, window.start + window.duration)
+            let size = min(length, upper - lower)
+            guard size > 0 else { continue }
+            window.start = max(lower, min(center - length / 2, upper - size))
+            window.duration = size
+            result.append(window)
+        }
+        return result
+    }
 }
 
 /// Keep pixel loops and synchronous file I/O off the caller's actor, including Debug builds.
@@ -187,6 +205,16 @@ final class EncodingProgressTracker: Sendable {
     private let duration: Double
     private let state = Mutex(State())
     init(duration: Double) { self.duration = max(0.001, duration) }
+
+    func updateSegment(time: Double, frames: Double, elapsed: Double, completed: Double,
+                       total: Double, priorElapsed: Double) -> EncodingProgress {
+        var stats = update(time: time, frames: frames, elapsed: elapsed)
+        let position = completed + duration * stats.fraction
+        stats.fraction = min(0.94, position / total * 0.94)
+        stats.elapsed += priorElapsed
+        stats.eta = stats.speed.map { max(0, total - position) / $0 }
+        return stats
+    }
 
     func update(time: Double, frames: Double, elapsed: Double) -> EncodingProgress {
         state.withLock { s in

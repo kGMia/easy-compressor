@@ -1,7 +1,156 @@
 import Foundation
 
-/// Reuses the normal post-encode probe; no additional media decode is required.
+public struct VideoPacketSummary: Sendable, Equatable {
+    public var frameCount: Int
+    public var firstPTS: Double?
+    public var lastPTS: Double?
+    public var duration: Double?
+    public var nonMonotonicDTSCount: Int
+    public var maxPTSGap: Double?
+    public var hasMixedIntervals = false
+
+    public init(frameCount: Int, firstPTS: Double? = nil, lastPTS: Double? = nil,
+                duration: Double? = nil, nonMonotonicDTSCount: Int = 0, maxPTSGap: Double? = nil) {
+        self.frameCount = frameCount
+        self.firstPTS = firstPTS
+        self.lastPTS = lastPTS
+        self.duration = duration
+        self.nonMonotonicDTSCount = nonMonotonicDTSCount
+        self.maxPTSGap = maxPTSGap
+    }
+}
+
+/// Reuses the normal post-encode probe; segmented encodes add a lightweight packet-header scan without video decoding.
 enum OutputVerification {
+    /// ffprobe compact output is read in batches. Keep only numeric PTS values for
+    /// display ordering, since B frames can arrive in a different decode order.
+    static func summarizeVideoPackets(_ data: Data, control: EncodingControl = EncodingControl()) async throws -> VideoPacketSummary {
+        var ptsList: [Double] = []
+        var maxEndPTS: Double?
+        var previousDTS: Double?
+        var nonMonotonicDTS = 0
+        var packetCount = 0
+        var cursor = data.startIndex
+        while cursor < data.endIndex {
+            try await control.waitUntilResumed()
+            let limit = min(cursor + 256 * 1024, data.endIndex)
+            let end: Int
+            if limit == data.endIndex {
+                end = limit
+            } else if let newline = data[cursor..<limit].lastIndex(of: 10) {
+                end = newline + 1
+            } else {
+                throw failure("视频包时间戳格式")
+            }
+            let text = String(decoding: data[cursor..<end], as: UTF8.self)
+            for line in text.split(whereSeparator: \.isNewline) where line.hasPrefix("packet|") {
+                var pts: Double?
+                var duration = 0.0
+                packetCount += 1
+                for field in line.split(separator: "|").dropFirst() {
+                    guard let separator = field.firstIndex(of: "="),
+                          let value = Double(field[field.index(after: separator)...]), value.isFinite else { continue }
+                    switch field[..<separator] {
+                    case "pts_time": pts = value
+                    case "duration_time": duration = max(0, value)
+                    case "dts_time":
+                        if let previousDTS, value < previousDTS - 0.0005 { nonMonotonicDTS += 1 }
+                        previousDTS = value
+                    default: break
+                    }
+                }
+                if let pts {
+                    ptsList.append(pts)
+                    maxEndPTS = max(maxEndPTS ?? pts, pts + duration)
+                }
+            }
+            cursor = end
+        }
+        try await control.waitUntilResumed()
+        guard packetCount > 0, let maxEndPTS, !ptsList.isEmpty else { throw failure("视频包时间戳") }
+        ptsList.sort()
+        var maxGap: Double?
+        let averageGap = (ptsList[ptsList.count - 1] - ptsList[0]) / Double(max(1, ptsList.count - 1))
+        let tolerance = max(0.002, averageGap * 0.10)
+        var shorter = 0, longer = 0
+        for index in 1..<ptsList.count {
+            if index.isMultiple(of: 16384) { try await control.waitUntilResumed() }
+            let gap = ptsList[index] - ptsList[index - 1]
+            maxGap = max(maxGap ?? 0, gap)
+            if gap > 0 && gap < averageGap - tolerance { shorter += 1 }
+            if gap > averageGap + tolerance { longer += 1 }
+        }
+        let span = maxEndPTS - ptsList[0]
+        var summary = VideoPacketSummary(frameCount: packetCount, firstPTS: ptsList.first, lastPTS: ptsList.last,
+                                         duration: span > 0 ? span : nil, nonMonotonicDTSCount: nonMonotonicDTS,
+                                         maxPTSGap: maxGap)
+        // A single seam or millisecond time-base rounding should not turn CFR into VFR.
+        summary.hasMixedIntervals = min(shorter, longer) >= max(4, ptsList.count / 20)
+        return summary
+    }
+
+    static func videoIntegrity(source: MediaInfo, plan: ResolvedPlan, output: MediaInfo,
+                               packetSummary: VideoPacketSummary? = nil, segmented: Bool = false) throws -> [String] {
+        var notes: [String] = []
+        let trackDuration = packetSummary?.duration ?? output.videoDuration
+        let actualDuration = trackDuration ?? output.duration
+        // An audio tail can legitimately outlast the source picture. Only compare
+        // the video interval when both sides have stream-level timing.
+        var expectedDuration = plan.duration
+        if trackDuration != nil, let sourceDuration = source.videoDuration, sourceDuration.isFinite, sourceDuration > plan.start {
+            expectedDuration = min(plan.duration, sourceDuration - plan.start)
+        }
+        guard actualDuration.isFinite, actualDuration > 0 else {
+            throw failure("视频流时长无效")
+        }
+
+        let isLikelyVFR = !plan.filters.contains(where: { $0.hasPrefix("fps=") }) &&
+            (packetSummary?.hasMixedIntervals == true ||
+             (source.nominalFPS > 0 && abs(source.fps - source.nominalFPS) / source.nominalFPS >= 0.05))
+        if !plan.customGeometry && plan.duration > 0 {
+            let durationTolerance = max(0.5, min(2.0, expectedDuration * (isLikelyVFR ? 0.05 : 0.03)), 4.0 / max(1, plan.fps))
+            if abs(actualDuration - expectedDuration) > durationTolerance {
+                throw CompressorError.engine(
+                    L10n.fmt("输出复核失败：视频流实际时长（%.2f 秒）与计划时长（%.2f 秒）偏差过大，可能存在截断，未提交输出文件。", actualDuration, expectedDuration)
+                )
+            }
+        }
+
+        // Prefer an actual frame count. Packet count is only a fallback estimate.
+        let frameCount = output.videoFrameCount ?? packetSummary?.frameCount
+        if let frameCount {
+            guard frameCount > 0 else { throw failure("视频帧数为 0") }
+            if !plan.customGeometry && !isLikelyVFR && plan.duration >= 1.0 && plan.fps > 0 {
+                let expectedFrames = expectedDuration * plan.fps
+                let minimumFrames = max(1.0, (expectedFrames * 0.85).rounded() - 3)
+                if Double(frameCount) < minimumFrames {
+                    throw CompressorError.engine(
+                        L10n.fmt("输出复核失败：视频实际帧数（%lld 帧）明显少于计划预期，可能存在丢帧或截断，未提交输出文件。", frameCount)
+                    )
+                }
+            }
+        }
+
+        if let summary = packetSummary {
+            if summary.nonMonotonicDTSCount > 0 {
+                throw CompressorError.engine(
+                    L10n.fmt("输出复核失败：检测到 %lld 处视频解码时间戳倒退，分段拼接可能异常，未提交输出文件。", summary.nonMonotonicDTSCount)
+                )
+            }
+            if let gap = summary.maxPTSGap {
+                let gapThreshold = isLikelyVFR ? 2.5 : max(1.5, 15.0 / max(1, plan.fps))
+                if gap > gapThreshold {
+                    notes.append(L10n.fmt("检测到最大帧间隔 %.2f 秒，请重点检查分段切点附近的画面衔接。", gap))
+                }
+            }
+            notes.append(L10n.fmt("已检查 %lld 个视频包，视频时长 %.2f 秒。", summary.frameCount, actualDuration))
+        } else if segmented {
+            notes.append(L10n.fmt("已复核视频流时长 %.2f 秒。", actualDuration))
+        }
+
+        return notes
+    }
+
     static func tracks(source: MediaInfo, settings: TranscodeSettings, output: MediaInfo,
                        prepared: PreparedSubtitles = PreparedSubtitles()) throws -> [String] {
         let options = settings.options

@@ -113,7 +113,7 @@ public enum ProcessRunner {
                 try errorReader.seek(toOffset: errorBytes > 65536 ? errorBytes - 65536 : 0)
                 let errors = String(decoding: try errorReader.readToEnd() ?? Data(), as: UTF8.self)
                 guard p.terminationStatus == 0 else { throw CompressorError.engine(String(errors.suffix(10000))) }
-                let captured = captureStdout ? (try Data(contentsOf: stdoutURL)) : Data()
+                let captured = captureStdout ? (try Data(contentsOf: stdoutURL, options: .mappedIfSafe)) : Data()
                 return ProcessOutput(stdout: captured, stderr: errors)
             }.value
         } onCancel: { control.cancel() }
@@ -128,10 +128,6 @@ public struct EngineTools: Sendable {
     public var hwaccels: Set<String> = []
     public var encoderOptions: [String: Set<String>] = [:]
     public var encoderOptionErrors: [String: String] = [:]
-
-    public func supportsHardwareQuality(for encoder: String) -> Bool {
-        encoderOptions[encoder]?.contains("q:v") == true
-    }
 
     static func parseEncoderOptions(_ help: String) -> Set<String> {
         Set(help.split(separator: "\n").compactMap { line in
@@ -197,9 +193,8 @@ public struct EngineTools: Sendable {
             throw CompressorError.invalid("当前引擎未检测到 VideoToolbox 硬件解码能力，请关闭硬件解码或更换引擎。")
         }
         if settings.encoder == .hardware {
-            if !settings.usesBitrate && !supportsHardwareQuality(for: settings.encoderName) {
-                throw CompressorError.invalid("当前引擎的 \(settings.encoderName) 未确认支持恒定质量（-q:v）参数，请改用目标码率或更换引擎。")
-            }
+            // -q:v is a generic FFmpeg option. Encoder help only lists private options.
+            // The running FFmpeg binary determines qscale support, including under Rosetta.
             let strategy = settings.options.encoding.hardwareStrategy
             let missing = strategy.requiredOptions.subtracting(encoderOptions[settings.encoderName] ?? [])
             if !missing.isEmpty {
@@ -283,6 +278,8 @@ public enum Probe {
         }
         info.formatName = root.format?.format_name; info.videoProfile = video.profile
         info.videoLevel = video.level; info.fieldOrder = video.field_order
+        info.videoDuration = video.duration.flatMap(Double.init).flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        info.videoFrameCount = video.nb_frames.flatMap(Int.init)
         info.subtitles = root.streams.filter { $0.codec_type == "subtitle" }.map {
             var track = SubtitleInfo(codec: $0.codec_name ?? "unknown", language: $0.tags?["language"] ?? "und", title: $0.tags?["title"],
                          isDefault: $0.disposition?["default"] == 1, isForced: $0.disposition?["forced"] == 1)
@@ -335,13 +332,26 @@ private struct ProbeSide: Decodable {
 private struct ProbeStream: Decodable {
     var profile: String?; var level: Int?; var field_order: String?; var channel_layout: String?
     var codec_type: String?; var codec_name: String?; var width: Int?; var height: Int?
-    var pix_fmt: String?; var avg_frame_rate: String?; var r_frame_rate: String?; var duration: String?
+    var pix_fmt: String?; var avg_frame_rate: String?; var r_frame_rate: String?; var duration: String?; var nb_frames: String?
     var bit_rate: String?; var sample_rate: String?; var channels: Int?; var tags: [String: String]?
     var side_data_list: [ProbeSide]?; var sample_aspect_ratio: String?; var disposition: [String: Int]?
     var color_transfer: String?; var color_primaries: String?; var color_space: String?; var color_range: String?
 }
 
 public enum Transcoder {
+    static func shouldRetrySoftwareDecode(_ message: String) -> Bool {
+        let log = message.lowercased()
+        let fatal = ["no space left", "permission denied", "read-only file system", "disk quota exceeded",
+                     "qscale not available", "error opening encoder", "error writing trailer", "error writing header"]
+        guard !fatal.contains(where: { log.contains($0) }) else { return false }
+        let failures = ["no device available for decoder", "device setup failed for decoder",
+                        "failed setup for format videotoolbox", "hardware accelerator failed to decode",
+                        "failed to initialise videotoolbox decoder", "failed to initialize videotoolbox decoder",
+                        "vtdecompressionsessioncreate failed", "vtdecompressionsessiondecodeframe failed",
+                        "failed to create decompression session", "videotoolbox hwaccel initialisation returned error"]
+        return failures.contains(where: { log.contains($0) })
+    }
+
     public static func encode(source: MediaInfo, settings: TranscodeSettings, output: URL, tools: EngineTools,
                               control: EncodingControl = EncodingControl(),
                               statistics: (@Sendable (EncodingProgress) -> Void)? = nil,
@@ -369,6 +379,7 @@ public enum Transcoder {
         let preferHardwareDecoding = settings.options.encoding.useHardwareDecoding && tools.hwaccels.contains("videotoolbox")
         var usedSoftwareDecodeFallback = false
         let chunks = QualitySegment.resolveChunks(segments: settings.options.qualitySegments ?? [], planStart: plan.start, planDuration: plan.duration, baseSettings: settings)
+        var priorElapsed = 0.0
         let encodedSegmentCount = chunks.count
         if chunks.count > 1 {
             let segmentsFolder = FileManager.default.temporaryDirectory.appendingPathComponent("compressor-segments-\(UUID().uuidString)")
@@ -377,52 +388,56 @@ public enum Transcoder {
             let totalDuration = max(0.001, chunks.reduce(0) { $0 + $1.duration })
             var completedDuration = 0.0
             var encodedFiles: [(url: URL, duration: Double)] = []
-            let overallTracker = EncodingProgressTracker(duration: totalDuration)
             for (index, chunk) in chunks.enumerated() {
                 try await control.waitUntilResumed()
                 let segURL = segmentsFolder.appendingPathComponent(String(format: "segment-%03d.%@", index, settings.container.ext))
                 let baseCompleted = completedDuration
                 let qualityTag = chunk.settings.usesBitrate ? "\(chunk.settings.videoKbps) kb/s" : (chunk.settings.encoder == .hardware ? "硬件质量 \(chunk.settings.vtQuality)" : "CRF \(Int(chunk.settings.crf))")
-                statistics?(EncodingProgress(fraction: min(0.94, baseCompleted / totalDuration * 0.94), elapsed: control.activeSeconds,
+                func runSegment(hardware: Bool, elapsedBefore: Double) async throws {
+                    let args = try Planner.segmentVideoArguments(source: source, settings: chunk.settings, start: chunk.start,
+                                                                 duration: chunk.duration, output: segURL, useHardwareDecoding: hardware)
+                    let tracker = EncodingProgressTracker(duration: chunk.duration)
+                    _ = try await ProcessRunner.run(tools.ffmpeg, args, control: control, captureStdout: false, statistics: { time, frames, elapsed in
+                        let stats = tracker.updateSegment(time: time, frames: frames, elapsed: elapsed,
+                                                          completed: baseCompleted, total: totalDuration, priorElapsed: elapsedBefore)
+                        statistics?(stats)
+                        progress?(stats.fraction)
+                    })
+                }
+                let hardware = preferHardwareDecoding && !usedSoftwareDecodeFallback
+                let fraction = baseCompleted / totalDuration * 0.94
+                statistics?(EncodingProgress(fraction: fraction, elapsed: priorElapsed,
                                              preparation: "分段 \(index + 1)/\(chunks.count)（\(qualityTag)）· 编码视频"))
-                let segArgs = try Planner.segmentVideoArguments(source: source, settings: chunk.settings, start: chunk.start, duration: chunk.duration, output: segURL, useHardwareDecoding: preferHardwareDecoding && !usedSoftwareDecodeFallback)
                 do {
-                    _ = try await ProcessRunner.run(tools.ffmpeg, segArgs, control: control, captureStdout: false, statistics: { time, frames, elapsed in
-                        let aggregate = min(totalDuration, baseCompleted + max(0, time))
-                        var updated = overallTracker.update(time: aggregate, frames: frames, elapsed: elapsed)
-                        updated.fraction = min(0.94, updated.fraction * 0.94)
-                        statistics?(updated)
-                    }) { time in
-                        let aggregate = min(totalDuration, baseCompleted + max(0, time))
-                        progress?(min(0.94, max(0, aggregate / totalDuration * 0.94)))
-                    }
-                } catch CompressorError.engine where preferHardwareDecoding && !usedSoftwareDecodeFallback && !control.isCancelled {
+                    try await runSegment(hardware: hardware, elapsedBefore: priorElapsed)
+                } catch CompressorError.engine(let message) where hardware && !control.isCancelled && shouldRetrySoftwareDecode(message) {
                     try? FileManager.default.removeItem(at: segURL)
                     usedSoftwareDecodeFallback = true
-                    statistics?(EncodingProgress(fraction: min(0.94, baseCompleted / totalDuration * 0.94), elapsed: control.activeSeconds,
+                    priorElapsed += control.activeSeconds
+                    statistics?(EncodingProgress(fraction: fraction, elapsed: priorElapsed,
                                                  preparation: "分段 \(index + 1)/\(chunks.count) · 硬件解码回退软件重试…"))
-                    let fallbackArgs = try Planner.segmentVideoArguments(source: source, settings: chunk.settings, start: chunk.start, duration: chunk.duration, output: segURL, useHardwareDecoding: false)
-                    _ = try await ProcessRunner.run(tools.ffmpeg, fallbackArgs, control: control, captureStdout: false, statistics: { time, frames, elapsed in
-                        let aggregate = min(totalDuration, baseCompleted + max(0, time))
-                        var updated = overallTracker.update(time: aggregate, frames: frames, elapsed: elapsed)
-                        updated.fraction = min(0.94, updated.fraction * 0.94)
-                        statistics?(updated)
-                    }) { time in
-                        let aggregate = min(totalDuration, baseCompleted + max(0, time))
-                        progress?(min(0.94, max(0, aggregate / totalDuration * 0.94)))
-                    }
+                    try await runSegment(hardware: false, elapsedBefore: priorElapsed)
                 }
-                encodedFiles.append((url: segURL, duration: chunk.duration))
+                priorElapsed += control.activeSeconds
+                let probedSegment = try await Probe.inspect(segURL, tools: tools, control: control, includeFrameMetadata: false)
+                let actualSegDuration = probedSegment.videoDuration ?? probedSegment.duration
+                guard actualSegDuration.isFinite, actualSegDuration > 0 else {
+                    throw CompressorError.engine(L10n.tr("分段视频时长无效，无法拼接。"))
+                }
+                encodedFiles.append((url: segURL, duration: actualSegDuration))
                 completedDuration += chunk.duration
             }
             try await control.waitUntilResumed()
-            statistics?(EncodingProgress(fraction: 0.95, elapsed: control.activeSeconds, preparation: "无损拼接 \(chunks.count) 段视频并封装连续音轨与字幕…"))
+            let muxMessage = L10n.fmt("拼接 %lld 段视频并封装音轨与字幕…", chunks.count)
+            let encodedElapsed = priorElapsed
+            statistics?(EncodingProgress(fraction: 0.94, elapsed: encodedElapsed, preparation: muxMessage))
             let concatURL = segmentsFolder.appendingPathComponent("concat.txt")
             try Data(Planner.concatManifest(segments: encodedFiles).utf8).write(to: concatURL)
             let muxArgs = try Planner.concatMuxArguments(concatList: concatURL, source: source, settings: settings, output: partial, preparedSubtitles: prepared)
-            _ = try await ProcessRunner.run(tools.ffmpeg, muxArgs, control: control, captureStdout: false, progress: { time in
+            _ = try await ProcessRunner.run(tools.ffmpeg, muxArgs, control: control, captureStdout: false, statistics: { time, _, elapsed in
                 let muxFraction = 0.94 + min(1, max(0, time / totalDuration)) * 0.055
-                progress?(min(0.995, muxFraction))
+                statistics?(EncodingProgress(fraction: muxFraction, elapsed: encodedElapsed + elapsed, preparation: muxMessage))
+                progress?(muxFraction)
             })
         } else {
             let effectiveSettings = chunks.first?.settings ?? settings
@@ -434,18 +449,22 @@ public enum Transcoder {
                 _ = try await ProcessRunner.run(tools.ffmpeg, args, control: control, captureStdout: false, statistics: { time, frames, elapsed in
                     statistics?(tracker.update(time: time, frames: frames, elapsed: elapsed))
                 }) { time in progress?(min(0.995, max(0, time / plan.duration))) }
-            } catch CompressorError.engine where preferHardwareDecoding && !control.isCancelled {
+            } catch CompressorError.engine(let message) where preferHardwareDecoding && !control.isCancelled && shouldRetrySoftwareDecode(message) {
                 try? FileManager.default.removeItem(at: partial)
                 usedSoftwareDecodeFallback = true
                 statistics?(EncodingProgress(fraction: 0, elapsed: control.activeSeconds, preparation: "硬件解码失败，自动回退软件解码重试…"))
                 let fallbackArgs = try Planner.arguments(source: source, settings: effectiveSettings, output: partial, preparedSubtitles: prepared, useHardwareDecoding: false)
+                priorElapsed = control.activeSeconds
+                let failedElapsed = priorElapsed
                 let fallbackTracker = EncodingProgressTracker(duration: plan.duration)
                 _ = try await ProcessRunner.run(tools.ffmpeg, fallbackArgs, control: control, captureStdout: false, statistics: { time, frames, elapsed in
-                    statistics?(fallbackTracker.update(time: time, frames: frames, elapsed: elapsed))
+                    var stats = fallbackTracker.update(time: time, frames: frames, elapsed: elapsed)
+                    stats.elapsed += failedElapsed
+                    statistics?(stats)
                 }) { time in progress?(min(0.995, max(0, time / plan.duration))) }
             }
         }
-        statistics?(EncodingProgress(fraction: 0.995, elapsed: control.activeSeconds, verifying: true))
+        statistics?(EncodingProgress(fraction: 0.995, elapsed: priorElapsed + control.activeSeconds, verifying: true))
         try await control.waitUntilResumed()
         var result = try await Probe.inspect(partial, tools: tools, control: control)
         guard result.bytes > 0, result.duration > 0 else { throw CompressorError.engine("输出校验失败。") }
@@ -472,12 +491,25 @@ public enum Transcoder {
             }
         }
         if source.isHDR && settings.options.hdrMode == .sdr && result.isHDR { throw CompressorError.engine("SDR 输出仍带 HDR 标记，未提交输出文件。") }
-        var verificationNotes = try OutputVerification.tracks(source: source, settings: settings, output: result, prepared: prepared)
+        var packetSummary: VideoPacketSummary?
         if encodedSegmentCount > 1 {
-            verificationNotes.append("已按 \(encodedSegmentCount) 个质量分段独立编码视频并无损拼接，音频与字幕保持全程连续。")
+            let packetProbe = try await ProcessRunner.run(tools.ffprobe, [
+                "-v", "error", "-select_streams", "V:0",
+                "-show_packets", "-show_entries", "packet=pts_time,dts_time,duration_time",
+                "-of", "compact", partial.path
+            ], control: control)
+            packetSummary = try await OutputVerification.summarizeVideoPackets(packetProbe.stdout, control: control)
+        }
+        var verificationNotes = try OutputVerification.videoIntegrity(
+            source: source, plan: plan, output: result, packetSummary: packetSummary, segmented: encodedSegmentCount > 1
+        )
+        verificationNotes += try OutputVerification.tracks(source: source, settings: settings, output: result, prepared: prepared)
+        if encodedSegmentCount > 1 {
+            verificationNotes.append(L10n.fmt("已拼接 %lld 段视频，所选音轨和字幕统一封装。", encodedSegmentCount))
         }
         if usedSoftwareDecodeFallback {
-            verificationNotes.append("硬件解码未能处理此素材，已自动回退软件解码完成转码。")
+            result.usedSoftwareDecodeFallback = true
+            verificationNotes.append(L10n.tr("硬件解码未能处理此素材，已自动回退软件解码完成转码。"))
         }
         result.verificationNotes = verificationNotes
         try await control.waitUntilResumed()
@@ -526,25 +558,29 @@ public enum Transcoder {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var retained = false
         defer { if !retained { try? FileManager.default.removeItem(at: folder) } }
-        let (count, length) = sampling.windows(duration: plan.duration, fps: plan.fps)
+        let windows = sampling.trialWindows(plan: plan, settings: settings)
+        guard let lastSampleEnd = windows.map({ $0.start + $0.duration }).max() else {
+            throw CompressorError.invalid(L10n.tr("剪辑范围过短，无法试编码。"))
+        }
+        let count = windows.count
+        let sampleSeconds = windows.reduce(0.0) { $0 + $1.duration }
         var rates: [Double] = []
         var previews: [ComparisonAsset] = []
         var previewBytes: Int64 = 0
         // Reuse one subtitle demux pass across all trial windows.
         progress?(.init(fraction: 0, message: "准备字幕时间轴 · 可暂停或取消"))
-        let lastSampleEnd = plan.start + max(0, plan.duration - length) * Double(count) / Double(count + 1) + length
         let rawSubtitles = try await SubtitleTimeline.extract(source: source, settings: settings, end: lastSampleEnd,
                                                               folder: folder.appendingPathComponent("subtitles"), tools: tools, control: control)
-        for i in 0..<count {
+        var preferHWDecode = settings.options.encoding.useHardwareDecoding && tools.hwaccels.contains("videotoolbox")
+        for (i, window) in windows.enumerated() {
             try await control.waitUntilResumed()
             let base = Double(i) / Double(count)
             progress?(.init(fraction: base, message: "片段 \(i + 1)/\(count) · 准备编码"))
-            let start = plan.start + max(0, plan.duration - length) * Double(i + 1) / Double(count + 1)
+            let start = window.start, length = window.duration
             let output = folder.appendingPathComponent("sample-\(i).\(settings.container.ext)")
             let prepared = try await SubtitleTimeline.prepare(raw: rawSubtitles, start: start, duration: length,
                                                               folder: folder.appendingPathComponent("subtitles/window-\(i)"), tools: tools, control: control)
-            let preferHWDecode = settings.options.encoding.useHardwareDecoding && tools.hwaccels.contains("videotoolbox")
-            let args = try Planner.arguments(source: source, settings: settings, output: output, sampleStart: start, sampleDuration: length,
+            let args = try Planner.arguments(source: source, settings: window.settings, output: output, sampleStart: start, sampleDuration: length,
                                             preparedSubtitles: prepared, useHardwareDecoding: preferHWDecode)
             let tracker = EncodingProgressTracker(duration: length)
             do {
@@ -553,10 +589,11 @@ public enum Transcoder {
                     let speed = stats.fps.map { String(format: " · %.1f fps", $0) } ?? " · 启动编码器 / 解码定位"
                     progress?(.init(fraction: base + stats.fraction * 0.9 / Double(count), message: "片段 \(i + 1)/\(count)\(speed)"))
                 })
-            } catch CompressorError.engine where preferHWDecode && !control.isCancelled {
+            } catch CompressorError.engine(let message) where preferHWDecode && !control.isCancelled && shouldRetrySoftwareDecode(message) {
+                preferHWDecode = false
                 try? FileManager.default.removeItem(at: output)
                 progress?(.init(fraction: base, message: "片段 \(i + 1)/\(count) · 硬件解码回退软件重试"))
-                let fallbackArgs = try Planner.arguments(source: source, settings: settings, output: output, sampleStart: start, sampleDuration: length,
+                let fallbackArgs = try Planner.arguments(source: source, settings: window.settings, output: output, sampleStart: start, sampleDuration: length,
                                                         preparedSubtitles: prepared, useHardwareDecoding: false)
                 let fallbackTracker = EncodingProgressTracker(duration: length)
                 _ = try await ProcessRunner.run(tools.ffmpeg, fallbackArgs, control: control, captureStdout: false, statistics: { time, frames, elapsed in
@@ -568,11 +605,11 @@ public enum Transcoder {
             progress?(.init(fraction: base + 0.9 / Double(count), message: "片段 \(i + 1)/\(count) · 读取大小"))
             // Size estimation needs duration/bytes, not another HDR frame decode per sample.
             var sample = try await Probe.inspect(output, tools: tools, control: control, includeFrameMetadata: false)
-            sample.verificationNotes = try OutputVerification.tracks(source: source, settings: settings, output: sample, prepared: prepared)
+            sample.verificationNotes = try OutputVerification.tracks(source: source, settings: window.settings, output: sample, prepared: prepared)
             guard sample.duration > 0 else { throw CompressorError.engine("试编码片段没有有效时长。") }
             rates.append(Double(sample.bytes) / sample.duration)
             previewBytes += sample.bytes
-            previews.append(ComparisonAsset(source: source, output: sample, sourceStart: start, settings: settings))
+            previews.append(ComparisonAsset(source: source, output: sample, sourceStart: start, settings: window.settings))
         }
         // Retained previews need only media; do not retain extracted subtitle scratch files.
         try? FileManager.default.removeItem(at: folder.appendingPathComponent("subtitles"))
@@ -583,12 +620,19 @@ public enum Transcoder {
         let mean = rates.reduce(0, +) / Double(rates.count)
         let low = sampling == .quick ? 0.55 : 0.8
         let high = sampling == .quick ? 1.65 : 1.25
+        let lower = min(rates.min() ?? mean, mean * low) * plan.duration
+        let upper = max(rates.max() ?? mean, mean * high) * plan.duration
+        guard lower.isFinite, upper.isFinite, lower >= 0, upper < Double(Int64.max) else {
+            throw CompressorError.engine(L10n.tr("无法估算输出大小，请检查源文件时长和码率。"))
+        }
         progress?(.init(fraction: 1, message: "估算完成"))
         // Keep at most one caller-owned sample set; oversized sets remain estimates only.
         retained = previewDirectory != nil && previewBytes <= 256 * 1024 * 1024
-        return SizeEstimate(lower: Int64(min(rates.min()!, mean * low) * plan.duration),
-                            upper: Int64(max(rates.max()!, mean * high) * plan.duration), sampleSeconds: length * Double(count),
-                            method: "\(sampling.rawValue)：\(count) 段共 \(String(format: "%.1f", length * Double(count))) 秒，以当前编码质量/速度设置外推；\(sampling == .quick ? "单片段误差较大，可改用多片段估算。" : "场景差异、关键帧和容器开销仍会影响结果。")",
+        let caveat = settings.options.qualitySegments?.isEmpty == false
+            ? L10n.tr("按采样位置的分段质量外推，未采样区间可能影响结果。")
+            : (count == 1 ? L10n.tr("单片段误差较大。") : L10n.tr("场景差异、关键帧和容器开销仍会影响结果。"))
+        return SizeEstimate(lower: Int64(lower), upper: Int64(upper), sampleSeconds: sampleSeconds,
+                            method: L10n.fmt("%@ · %lld 段共 %.1f 秒。%@", L10n.tr(sampling.rawValue), count, sampleSeconds, caveat),
                             previews: retained ? previews : [])
     }
 }

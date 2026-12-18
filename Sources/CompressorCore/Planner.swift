@@ -143,7 +143,7 @@ public enum Planner {
         }
         guard source.sar.isFinite, source.sar > 0, source.displayWidth <= 32768, source.displayHeight <= 32768 else { throw CompressorError.invalid("源视频的像素宽高比或显示尺寸无效。") }
         guard !(s.encoder == .hardware && ![VideoCodec.h264, .hevc].contains(s.codec)) else { throw CompressorError.invalid("当前仅支持 H.264 / HEVC 硬件编码。") }
-        guard s.crf.isFinite, (0...s.codec.maximumCRF).contains(s.crf), (1...100).contains(s.vtQuality), (100...200000).contains(s.videoKbps),
+        guard s.crf.isFinite, (0...(s.usesCRF ? s.codec.maximumCRF : 63)).contains(s.crf), (1...100).contains(s.vtQuality), (100...200000).contains(s.videoKbps),
               (32...512).contains(s.audioKbps), ["fast", "medium", "slow"].contains(s.preset) else { throw CompressorError.invalid("质量、码率或速度设置超出范围。") }
         guard s.trimStart.isFinite, s.trimEnd.isFinite, s.trimStart >= 0, s.trimStart < source.duration,
               s.trimEnd == 0 || (s.trimEnd > s.trimStart && s.trimEnd <= source.duration) else { throw CompressorError.invalid("剪切出点必须晚于入点且不超过源视频时长；0 表示结尾。") }
@@ -246,17 +246,30 @@ public enum Planner {
         if !s.videoFilter.isEmpty { warnings.append("自定义滤镜可能改变尺寸/帧率；以下计划值以滤镜前为准，完成后显示实测值。") }
         if options.filters.editsDetail { warnings.append("内置细节滤镜在缩放／降噪后执行；锐化可能增加体积，去色带可能抹去细节，请用试编码对比。") }
         if options.encoding.speedOverride >= 0 { warnings.append("数值速度已覆盖快速／均衡／精细；数值越小通常越慢。") }
-        if let segments = options.qualitySegments, !segments.isEmpty {
-            warnings.append("已配置 \(segments.count) 个分段质量覆盖：各段视频独立编码后无损拼接，音频与字幕全程连续封装以避免接缝问题。")
-        }
         let duration = (s.trimEnd == 0 ? source.duration : s.trimEnd) - s.trimStart
         let audioRate = s.audioMode == .remove ? 0 : s.audioMode == .aac ? Double(s.audioKbps * 1000 * selectedAudio.count) : selectedAudio.reduce(0) { $0 + max($1.bitRate, 128000) }
         let codecFactor = s.codec == .h264 ? 0.09 : s.codec == .hevc || s.codec == .vp9 ? 0.055 : 0.04
-        let effectiveCRF = s.encoder == .hardware ? (28.0 - Double(s.vtQuality - 50) * 0.2) : s.crf
-        let bits = s.usesBitrate ? Double(s.videoKbps * 1000) : Double(ow * oh) * fps * codecFactor * pow(2, (24 - effectiveCRF) / 6)
-        let center = (bits + audioRate) * duration / 8 * 1.02
+        func videoRate(_ settings: TranscodeSettings) -> Double {
+            if settings.usesBitrate { return Double(settings.videoKbps) * 1000 }
+            let crf = settings.usesCRF ? settings.crf : 28.0 - (Double(settings.vtQuality) - 50) * 0.2
+            return Double(ow * oh) * fps * codecFactor * pow(2, (24 - crf) / 6)
+        }
+        var videoBits = videoRate(s) * duration
+        if let segments = options.qualitySegments, !segments.isEmpty {
+            let chunks = QualitySegment.resolveChunks(segments: segments, planStart: s.trimStart, planDuration: duration, baseSettings: s)
+            if !chunks.isEmpty {
+                videoBits = chunks.reduce(0.0) { $0 + videoRate($1.settings) * $1.duration }
+            }
+            if chunks.count > 1 {
+                warnings.append(L10n.fmt("视频将分 %lld 段编码后拼接，大小按各段时长和质量估算。", chunks.count))
+            }
+        }
+        let center = (videoBits + audioRate * duration) / 8 * 1.02
         let low = s.usesBitrate ? 0.8 : 0.45
         let high = s.usesBitrate ? 1.2 : 2.0
+        guard center.isFinite, center >= 0, center * high < Double(Int64.max) else {
+            throw CompressorError.invalid(L10n.tr("无法估算输出大小，请检查源文件时长和码率。"))
+        }
         return ResolvedPlan(width: ow, height: oh, fps: fps, duration: duration, start: s.trimStart, filters: filters,
                             warnings: warnings, expectedBytes: Int64(center * low)...Int64(center * high), customGeometry: !s.videoFilter.isEmpty, bitDepth: depth, dynamicRange: preservingHDR ? source.dynamicRangeLabel : "SDR")
     }
@@ -340,61 +353,7 @@ public enum Planner {
                 }
             }
         }
-        if s.usesBitrate { args += ["-b:v", "\(s.videoKbps)k"] }
-        else if s.encoder == .hardware { args += ["-q:v", String(s.vtQuality)] }
-        else { args += ["-crf", decimal(s.crf)] }
-        if s.encoder == .hardware { args += options.encoding.hardwareStrategy.arguments }
-        if s.encoder == .software {
-            if s.codec == .vp9 {
-                let speed = options.encoding.speedOverride >= 0 ? String(options.encoding.speedOverride) : s.preset == "fast" ? "4" : s.preset == "slow" ? "1" : "2"
-                args += ["-deadline", "good", "-cpu-used", speed, "-row-mt", "1"]
-                if !s.usesBitrate { args += ["-b:v", "0"] }
-            } else {
-                let speed = options.encoding.speedOverride >= 0 ? String(options.encoding.speedOverride) : s.preset == "fast" ? "8" : s.preset == "slow" ? "4" : "6"
-                args += ["-preset", s.codec == .av1 ? speed : s.preset]
-            }
-            if options.tune != .none { args += ["-tune", options.tune.argument] }
-            if options.encoding.bFrames >= 0 { args += ["-bf:v", String(options.encoding.bFrames)] }
-            if options.encoding.referenceFrames > 0 { args += ["-refs:v", String(options.encoding.referenceFrames)] }
-            if s.codec == .hevc {
-                // Full encodes use x265's hardware-aware default worker pool.
-                // Sample encodes keep a separate, bounded CPU budget.
-                var params = ["log-level=error"]
-                if sampleDuration != nil { params += ["pools=2", "frame-threads=2"] }
-                if source.isHDR && options.hdrMode == .preserve {
-                    params += ["colorprim=bt2020", "transfer=\(source.colorTransfer)", "colormatrix=\(source.colorSpace)"]
-                    if source.colorTransfer == "smpte2084" { params += ["hdr10=1", "hdr10-opt=1"] }
-                    if let mastering = source.hdrMetadata?.masteringDisplay { params.append("master-display=\(mastering)") }
-                    if let cll = source.hdrMetadata?.maxCLL, let fall = source.hdrMetadata?.maxFALL { params.append("max-cll=\(cll),\(fall)") }
-                }
-                args += ["-x265-params", params.joined(separator: ":")]
-                if source.hdrMetadata?.hasDolbyVision == true { args += ["-dolbyvision", "0"] }
-            }
-            if s.codec == .av1 && source.isHDR && options.hdrMode == .preserve {
-                var params = ["color-primaries=9", "transfer-characteristics=\(source.colorTransfer == "smpte2084" ? 16 : 18)",
-                              "matrix-coefficients=\(source.colorSpace == "bt2020c" ? 10 : 9)", "color-range=\(source.colorRange == "pc" ? 1 : 0)"]
-                if let mastering = source.hdrMetadata?.av1MasteringDisplay { params.append("mastering-display=\(mastering)") }
-                if let cll = source.hdrMetadata?.maxCLL, let fall = source.hdrMetadata?.maxFALL { params.append("content-light=\(cll),\(fall)") }
-                args += ["-svtav1-params", params.joined(separator: ":")]
-                if source.hdrMetadata?.hasDolbyVision == true { args += ["-dolbyvision", "0"] }
-            }
-        }
-        let pixelFormat = plan.bitDepth == 10 ? (s.encoder == .hardware ? "p010le" : "yuv420p10le") : "yuv420p"
-        args += ["-pix_fmt", pixelFormat]
-        if s.codec == .hevc { args += ["-profile:v", plan.bitDepth == 10 ? "main10" : "main"] }
-        if s.codec == .h264 { args += ["-profile:v", plan.bitDepth == 10 ? "high10" : "high"] }
-        if options.keyframeSeconds > 0 { args += ["-g", String(max(1, Int((plan.fps * options.keyframeSeconds).rounded())))] }
-        if options.maxVideoKbps > 0 {
-            args += ["-maxrate:v", "\(options.maxVideoKbps)k", "-bufsize:v", "\(Int((Double(options.maxVideoKbps) * options.encoding.bufferSeconds).rounded()))k"]
-        }
-        let toSDR = source.isHDR && options.hdrMode == .sdr
-        for (key, value) in [("-color_primaries", toSDR ? "bt709" : source.colorPrimaries),
-                             ("-color_trc", toSDR ? "bt709" : source.colorTransfer),
-                             ("-colorspace", toSDR ? "bt709" : source.colorSpace),
-                             ("-color_range", toSDR ? "tv" : (source.colorRange ?? "unknown"))] {
-            if value != "unknown" && value != "unspecified" { args += [key, value] }
-        }
-        if s.codec == .hevc && s.container == .mp4 { args += ["-tag:v", "hvc1"] }
+        args += videoEncodingArguments(source: source, settings: s, plan: plan, isSample: sampleDuration != nil)
         if !plan.filters.isEmpty { args += ["-vf", plan.filters.joined(separator: ",")] }
         args += ["-fps_mode", "vfr"]
         if s.audioMode == .copy { args += ["-c:a", "copy"] }
@@ -461,6 +420,69 @@ public enum Planner {
         }
     }
 
+    // Keep rate control, pixel format, color metadata and codec options in sync across all paths.
+    private static func videoEncodingArguments(source: MediaInfo, settings s: TranscodeSettings,
+                                               plan: ResolvedPlan, isSample: Bool) -> [String] {
+        let options = s.options
+        var args: [String] = []
+        if s.usesBitrate { args += ["-b:v", "\(s.videoKbps)k"] }
+        else if s.encoder == .hardware { args += ["-q:v", String(s.vtQuality)] }
+        else { args += ["-crf", decimal(s.crf)] }
+        if s.encoder == .hardware { args += options.encoding.hardwareStrategy.arguments }
+        if s.encoder == .software {
+            if s.codec == .vp9 {
+                let speed = options.encoding.speedOverride >= 0 ? String(options.encoding.speedOverride) : s.preset == "fast" ? "4" : s.preset == "slow" ? "1" : "2"
+                args += ["-deadline", "good", "-cpu-used", speed, "-row-mt", "1"]
+                if !s.usesBitrate { args += ["-b:v", "0"] }
+            } else {
+                let speed = options.encoding.speedOverride >= 0 ? String(options.encoding.speedOverride) : s.preset == "fast" ? "8" : s.preset == "slow" ? "4" : "6"
+                args += ["-preset", s.codec == .av1 ? speed : s.preset]
+            }
+            if options.tune != .none { args += ["-tune", options.tune.argument] }
+            if options.encoding.bFrames >= 0 { args += ["-bf:v", String(options.encoding.bFrames)] }
+            if options.encoding.referenceFrames > 0 { args += ["-refs:v", String(options.encoding.referenceFrames)] }
+            if s.codec == .hevc {
+                // Full encodes use x265's hardware-aware default worker pool.
+                // Sample encodes keep a separate, bounded CPU budget.
+                var params = ["log-level=error"]
+                if isSample { params += ["pools=2", "frame-threads=2"] }
+                if source.isHDR && options.hdrMode == .preserve {
+                    params += ["colorprim=bt2020", "transfer=\(source.colorTransfer)", "colormatrix=\(source.colorSpace)"]
+                    if source.colorTransfer == "smpte2084" { params += ["hdr10=1", "hdr10-opt=1"] }
+                    if let mastering = source.hdrMetadata?.masteringDisplay { params.append("master-display=\(mastering)") }
+                    if let cll = source.hdrMetadata?.maxCLL, let fall = source.hdrMetadata?.maxFALL { params.append("max-cll=\(cll),\(fall)") }
+                }
+                args += ["-x265-params", params.joined(separator: ":")]
+                if source.hdrMetadata?.hasDolbyVision == true { args += ["-dolbyvision", "0"] }
+            }
+            if s.codec == .av1 && source.isHDR && options.hdrMode == .preserve {
+                var params = ["color-primaries=9", "transfer-characteristics=\(source.colorTransfer == "smpte2084" ? 16 : 18)",
+                              "matrix-coefficients=\(source.colorSpace == "bt2020c" ? 10 : 9)", "color-range=\(source.colorRange == "pc" ? 1 : 0)"]
+                if let mastering = source.hdrMetadata?.av1MasteringDisplay { params.append("mastering-display=\(mastering)") }
+                if let cll = source.hdrMetadata?.maxCLL, let fall = source.hdrMetadata?.maxFALL { params.append("content-light=\(cll),\(fall)") }
+                args += ["-svtav1-params", params.joined(separator: ":")]
+                if source.hdrMetadata?.hasDolbyVision == true { args += ["-dolbyvision", "0"] }
+            }
+        }
+        let pixelFormat = plan.bitDepth == 10 ? (s.encoder == .hardware ? "p010le" : "yuv420p10le") : "yuv420p"
+        args += ["-pix_fmt", pixelFormat]
+        if s.codec == .hevc { args += ["-profile:v", plan.bitDepth == 10 ? "main10" : "main"] }
+        if s.codec == .h264 { args += ["-profile:v", plan.bitDepth == 10 ? "high10" : "high"] }
+        if options.keyframeSeconds > 0 { args += ["-g", String(max(1, Int((plan.fps * options.keyframeSeconds).rounded())))] }
+        if options.maxVideoKbps > 0 {
+            args += ["-maxrate:v", "\(options.maxVideoKbps)k", "-bufsize:v", "\(Int((Double(options.maxVideoKbps) * options.encoding.bufferSeconds).rounded()))k"]
+        }
+        let toSDR = source.isHDR && options.hdrMode == .sdr
+        for (key, value) in [("-color_primaries", toSDR ? "bt709" : source.colorPrimaries),
+                             ("-color_trc", toSDR ? "bt709" : source.colorTransfer),
+                             ("-colorspace", toSDR ? "bt709" : source.colorSpace),
+                             ("-color_range", toSDR ? "tv" : (source.colorRange ?? "unknown"))] {
+            if value != "unknown" && value != "unspecified" { args += [key, value] }
+        }
+        if s.codec == .hevc && s.container == .mp4 { args += ["-tag:v", "hvc1"] }
+        return args
+    }
+
     public static func concatManifest(segments: [(url: URL, duration: Double)]) -> String {
         var lines = ["ffconcat version 1.0"]
         for segment in segments {
@@ -478,64 +500,12 @@ public enum Planner {
         var single = s
         single.options.qualitySegments = nil
         let plan = try resolve(source, single)
-        let options = single.options
         var args = ["-hide_banner", "-nostdin", "-loglevel", "warning", "-n"]
         if useHardwareDecoding { args += ["-hwaccel", "videotoolbox"] }
         args += ["-ss", decimal(start), "-i", source.url.path, "-t", decimal(duration),
                  "-map", "0:V:0", "-an", "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1",
                  "-c:v", single.encoderName]
-        if single.usesBitrate { args += ["-b:v", "\(single.videoKbps)k"] }
-        else if single.encoder == .hardware { args += ["-q:v", String(single.vtQuality)] }
-        else { args += ["-crf", decimal(single.crf)] }
-        if single.encoder == .hardware { args += options.encoding.hardwareStrategy.arguments }
-        if single.encoder == .software {
-            if single.codec == .vp9 {
-                let speed = options.encoding.speedOverride >= 0 ? String(options.encoding.speedOverride) : single.preset == "fast" ? "4" : single.preset == "slow" ? "1" : "2"
-                args += ["-deadline", "good", "-cpu-used", speed, "-row-mt", "1"]
-                if !single.usesBitrate { args += ["-b:v", "0"] }
-            } else {
-                let speed = options.encoding.speedOverride >= 0 ? String(options.encoding.speedOverride) : single.preset == "fast" ? "8" : single.preset == "slow" ? "4" : "6"
-                args += ["-preset", single.codec == .av1 ? speed : single.preset]
-            }
-            if options.tune != .none { args += ["-tune", options.tune.argument] }
-            if options.encoding.bFrames >= 0 { args += ["-bf:v", String(options.encoding.bFrames)] }
-            if options.encoding.referenceFrames > 0 { args += ["-refs:v", String(options.encoding.referenceFrames)] }
-            if single.codec == .hevc {
-                var params = ["log-level=error"]
-                if source.isHDR && options.hdrMode == .preserve {
-                    params += ["colorprim=bt2020", "transfer=\(source.colorTransfer)", "colormatrix=\(source.colorSpace)"]
-                    if source.colorTransfer == "smpte2084" { params += ["hdr10=1", "hdr10-opt=1"] }
-                    if let mastering = source.hdrMetadata?.masteringDisplay { params.append("master-display=\(mastering)") }
-                    if let cll = source.hdrMetadata?.maxCLL, let fall = source.hdrMetadata?.maxFALL { params.append("max-cll=\(cll),\(fall)") }
-                }
-                args += ["-x265-params", params.joined(separator: ":")]
-                if source.hdrMetadata?.hasDolbyVision == true { args += ["-dolbyvision", "0"] }
-            }
-            if single.codec == .av1 && source.isHDR && options.hdrMode == .preserve {
-                var params = ["color-primaries=9", "transfer-characteristics=\(source.colorTransfer == "smpte2084" ? 16 : 18)",
-                              "matrix-coefficients=\(source.colorSpace == "bt2020c" ? 10 : 9)", "color-range=\(source.colorRange == "pc" ? 1 : 0)"]
-                if let mastering = source.hdrMetadata?.av1MasteringDisplay { params.append("mastering-display=\(mastering)") }
-                if let cll = source.hdrMetadata?.maxCLL, let fall = source.hdrMetadata?.maxFALL { params.append("content-light=\(cll),\(fall)") }
-                args += ["-svtav1-params", params.joined(separator: ":")]
-                if source.hdrMetadata?.hasDolbyVision == true { args += ["-dolbyvision", "0"] }
-            }
-        }
-        let pixelFormat = plan.bitDepth == 10 ? (single.encoder == .hardware ? "p010le" : "yuv420p10le") : "yuv420p"
-        args += ["-pix_fmt", pixelFormat]
-        if single.codec == .hevc { args += ["-profile:v", plan.bitDepth == 10 ? "main10" : "main"] }
-        if single.codec == .h264 { args += ["-profile:v", plan.bitDepth == 10 ? "high10" : "high"] }
-        if options.keyframeSeconds > 0 { args += ["-g", String(max(1, Int((plan.fps * options.keyframeSeconds).rounded())))] }
-        if options.maxVideoKbps > 0 {
-            args += ["-maxrate:v", "\(options.maxVideoKbps)k", "-bufsize:v", "\(Int((Double(options.maxVideoKbps) * options.encoding.bufferSeconds).rounded()))k"]
-        }
-        let toSDR = source.isHDR && options.hdrMode == .sdr
-        for (key, value) in [("-color_primaries", toSDR ? "bt709" : source.colorPrimaries),
-                             ("-color_trc", toSDR ? "bt709" : source.colorTransfer),
-                             ("-colorspace", toSDR ? "bt709" : source.colorSpace),
-                             ("-color_range", toSDR ? "tv" : (source.colorRange ?? "unknown"))] {
-            if value != "unknown" && value != "unspecified" { args += [key, value] }
-        }
-        if single.codec == .hevc && single.container == .mp4 { args += ["-tag:v", "hvc1"] }
+        args += videoEncodingArguments(source: source, settings: single, plan: plan, isSample: false)
         if single.container == .mp4 { args += ["-video_track_timescale", "90000"] }
         if !plan.filters.isEmpty { args += ["-vf", plan.filters.joined(separator: ",")] }
         args += ["-fps_mode", "vfr", "-progress", "pipe:1", "-stats_period", "0.25", "-nostats", output.path]
@@ -573,7 +543,7 @@ public enum Planner {
                  "-c:v", "copy"]
         if s.codec == .hevc && s.container == .mp4 { args += ["-tag:v", "hvc1"] }
         if !options.copyMetadata { args += ["-map_metadata:s", "-1"] }
-        if options.copyMetadata && !preparedSubtitles.inputs.isEmpty {
+        if options.copyMetadata {
             args += ["-map_metadata:s:v:0", "1:s:V:0"]
             for (outputIndex, sourceIndex) in audio.enumerated() {
                 args += ["-map_metadata:s:a:\(outputIndex)", "1:s:a:\(sourceIndex)"]
