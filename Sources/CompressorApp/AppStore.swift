@@ -43,9 +43,25 @@ struct Job: Identifiable, Codable, Equatable, Sendable {
     var analysis: ContentAnalysis?
     var analysisError: String?
     var completedComparison: ComparisonAsset?
-    enum CodingKeys: CodingKey { case id, source, settings, status, result, error, completedComparison }
+    var replacedOriginal: Bool = false
+    enum CodingKeys: CodingKey { case id, source, settings, status, result, error, completedComparison, replacedOriginal }
+    init(source: MediaInfo) {
+        self.source = source
+    }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        source = try c.decode(MediaInfo.self, forKey: .source)
+        settings = try c.decodeIfPresent(TranscodeSettings.self, forKey: .settings) ?? TranscodeSettings()
+        status = try c.decodeIfPresent(JobStatus.self, forKey: .status) ?? .ready
+        result = try c.decodeIfPresent(MediaInfo.self, forKey: .result)
+        error = try c.decodeIfPresent(String.self, forKey: .error)
+        completedComparison = try c.decodeIfPresent(ComparisonAsset.self, forKey: .completedComparison)
+        replacedOriginal = try c.decodeIfPresent(Bool.self, forKey: .replacedOriginal) ?? false
+    }
     var comparisonAsset: ComparisonAsset? {
-        completedComparison ?? result.map { ComparisonAsset(source: source, output: $0, sourceStart: nil, settings: nil) }
+        guard !replacedOriginal else { return nil }
+        return completedComparison ?? result.map { ComparisonAsset(source: source, output: $0, sourceStart: nil, settings: nil) }
     }
 }
 
@@ -392,6 +408,7 @@ final class AppStore {
         jobs[index].completedComparison = jobs[index].comparisonAsset
         if comparison.trialPreview?.jobID == jobs[index].id { clearTrialPreview() }
         jobs[index].estimate = nil; jobs[index].error = nil; jobs[index].result = nil
+        jobs[index].replacedOriginal = false
         jobs[index].statistics = nil; jobs[index].progress = 0; jobs[index].status = .ready
     }
     func change(_ update: (inout TranscodeSettings) -> Void) {
@@ -521,7 +538,7 @@ final class AppStore {
     func duplicateSelection() {
         guard !isBusy, !isClosing, comparisonRequest == nil else { return }
         let copies = selectedJobs.map { job in
-            var copy = job; copy.id = UUID(); copy.status = .ready; copy.progress = 0; copy.statistics = nil; copy.result = nil; copy.completedComparison = nil; copy.estimate = nil; copy.error = nil; return copy
+            var copy = job; copy.id = UUID(); copy.status = .ready; copy.progress = 0; copy.statistics = nil; copy.result = nil; copy.replacedOriginal = false; copy.completedComparison = nil; copy.estimate = nil; copy.error = nil; return copy
         }
         jobs.append(contentsOf: copies); selectionIDs = Set(copies.map(\.id)); save()
     }
@@ -844,6 +861,7 @@ final class AppStore {
                 // Reset only the item actually starting; queued reruns retain their old result.
                 jobs[index].completedComparison = jobs[index].comparisonAsset
                 jobs[index].progress = 0; jobs[index].statistics = nil; jobs[index].error = nil; jobs[index].result = nil
+                jobs[index].replacedOriginal = false
                 jobs[index].status = isPaused ? .paused : .running
                 activity = "\(runFinishedCount + 1)/\(ids.count) · \(job.source.url.lastPathComponent)"; save()
                 synchronizeDockProgress()
@@ -1017,6 +1035,83 @@ final class AppStore {
             notice = "\(Task.isCancelled ? "操作已取消" : "操作已完成") · 成功 \(completed)/\(targets.count) 项"
             if estimate, targets.count == 1, comparison.trialPreview != nil { notice = "试编码完成 · 可打开画面对比，再次估算可复用片段" }
             if !failures.isEmpty { error = failures.joined(separator: "\n\n") }
+        }
+    }
+
+    // MARK: - Replace Original File
+
+    func canReplaceOriginal(_ job: Job) -> Bool {
+        job.status == .done && job.result != nil && !job.replacedOriginal
+    }
+
+    var replaceableSelectedJobs: [Job] {
+        selectedJobs.filter { canReplaceOriginal($0) }
+    }
+
+    func replacementPreview(for job: Job) -> FileReplacementPreview? {
+        guard canReplaceOriginal(job), let result = job.result else { return nil }
+        return try? SafeFileReplacer.preview(source: job.source.url, output: result.url, expectedOutputBytes: result.bytes)
+    }
+
+    func replaceOriginal(jobID: UUID) {
+        replaceOriginals(ids: [jobID])
+    }
+
+    func replaceOriginals(ids: [UUID]) {
+        guard !isBusy, !isImporting, !isClosing, comparisonRequest == nil else { return }
+        let idSet = Set(ids)
+        let targets: [(id: UUID, sourceURL: URL, outputURL: URL, expectedBytes: Int64)] = jobs.compactMap { job in
+            guard idSet.contains(job.id), canReplaceOriginal(job), let result = job.result else { return nil }
+            return (job.id, job.source.url, result.url, result.bytes)
+        }
+        guard !targets.isEmpty else { return }
+
+        isBusy = true
+        activity = targets.count == 1
+            ? L10n.fmt("正在替换原文件 · %@", targets[0].sourceURL.lastPathComponent)
+            : L10n.fmt("正在替换 %lld 个原文件…", targets.count)
+
+        task = Task {
+            defer {
+                isBusy = false
+                activity = ""
+                task = nil
+                save()
+            }
+            var replacedCount = 0
+            var failures: [String] = []
+            for item in targets {
+                let outcome: Result<FileReplacementResult, Error> = await Task.detached(priority: .userInitiated) {
+                    Result {
+                        try SafeFileReplacer.replace(
+                            source: item.sourceURL,
+                            output: item.outputURL,
+                            expectedOutputBytes: item.expectedBytes
+                        )
+                    }
+                }.value
+
+                switch outcome {
+                case .success(let replacement):
+                    if let idx = jobs.firstIndex(where: { $0.id == item.id }) {
+                        jobs[idx].result?.url = replacement.finalURL
+                        jobs[idx].replacedOriginal = true
+                        jobs[idx].completedComparison = nil
+                    }
+                    replacedCount += 1
+                case .failure(let err):
+                    failures.append("\(item.sourceURL.lastPathComponent)：\(err.localizedDescription)")
+                }
+            }
+
+            if replacedCount > 0 {
+                notice = targets.count == 1
+                    ? L10n.tr("已替换原文件，原文件已移至废纸篓")
+                    : L10n.fmt("已替换 %lld/%lld 项原文件（原文件已移至废纸篓）", replacedCount, targets.count)
+            }
+            if !failures.isEmpty {
+                error = failures.joined(separator: "\n\n")
+            }
         }
     }
 }

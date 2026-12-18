@@ -3,14 +3,24 @@ import CompressorCore
 
 struct BatchWorkspace: View {
     @Bindable var store: AppStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var confirmBatchReplace = false
     private var inputBytes: Int64 { store.selectedJobs.reduce(0) { $0 + $1.source.bytes } }
-    private var plannedBytes: String {
+    private var analyzedJobs: [Job] { store.selectedJobs.filter { $0.analysis != nil } }
+    private var totalPlannedRange: ClosedRange<Int64>? {
         let ranges = store.selectedJobs.compactMap { job -> ClosedRange<Int64>? in
+            if let result = job.result { return result.bytes...result.bytes }
             if let estimate = job.estimate { return estimate.lower...estimate.upper }
             return store.resolvedPlan(for: job)?.expectedBytes
         }
-        guard ranges.count == store.selectedJobs.count else { return L10n.tr("待调整") }
-        return "\(Display.bytes(ranges.reduce(0) { $0 + $1.lowerBound })) – \(Display.bytes(ranges.reduce(0) { $0 + $1.upperBound }))"
+        guard ranges.count == store.selectedJobs.count, !ranges.isEmpty else { return nil }
+        return ranges.reduce(0) { $0 + $1.lowerBound }...ranges.reduce(0) { $0 + $1.upperBound }
+    }
+    private var allDone: Bool {
+        !store.selectedJobs.isEmpty && store.selectedJobs.allSatisfy { $0.result != nil }
+    }
+    private var actualOutputBytes: Int64? {
+        allDone ? store.selectedJobs.reduce(0) { $0 + ($1.result?.bytes ?? 0) } : nil
     }
     var body: some View {
         ScrollView {
@@ -23,34 +33,63 @@ struct BatchWorkspace: View {
                     Spacer()
                     Image(systemName: "square.stack.3d.up.fill").font(.largeTitle).foregroundStyle(.tint)
                 }
-                HStack(spacing: 10) {
-                    MetricTile(title: "原始总大小", value: Display.bytes(inputBytes))
-                    MetricTile(title: "预计总大小", value: plannedBytes)
-                    MetricTile(title: "需要调整", value: L10n.fmt("%lld 项", store.selectionIssues.count), accent: true)
-                }
-                HStack(spacing: 12) {
-                    RecommendedButton(store: store).fixedSize()
-                    Text("逐文件推荐质量与色彩设置，支持整组撤销。").font(.caption).foregroundStyle(.secondary)
-                }
-                ViewThatFits(in: .horizontal) {
-                    HStack { actions; Spacer(); runButton }
-                    VStack(alignment: .leading, spacing: 12) { actions; runButton }
-                }.disabled(store.isBusy || store.isImporting)
-                WorkspaceCard(title: "画面分析", icon: "waveform.path") {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("已分析 \(store.selectedJobs.filter { $0.analysis != nil }.count)/\(store.selectedJobs.count) 项").font(.headline)
-                            Text("按文件提供尺寸、帧率和质量建议。").font(.caption).foregroundStyle(.secondary)
+                WorkspaceCard(title: "批量压缩概览", icon: "chart.pie.fill") {
+                    HStack(alignment: .center, spacing: 24) {
+                        CompressionRatioDonutView(
+                            inputBytes: inputBytes,
+                            outputBytes: actualOutputBytes,
+                            estimateRange: totalPlannedRange,
+                            isActual: allDone,
+                            size: 118
+                        )
+                        VStack(alignment: .leading, spacing: 12) {
+                            SizeComparisonBarView(
+                                inputBytes: inputBytes,
+                                outputBytes: actualOutputBytes,
+                                estimateRange: totalPlannedRange,
+                                isActual: allDone
+                            )
+                            HStack(spacing: 10) {
+                                MetricTile(title: "已分析", value: "\(store.selectedJobs.filter { $0.analysis != nil }.count)/\(store.selectedJobs.count)")
+                                MetricTile(title: "需要调整", value: L10n.fmt("%lld 项", store.selectionIssues.count), accent: store.selectionIssues.count > 0)
+                            }
                         }
-                        Spacer()
-                        AnalyzeButton(store: store)
-                    }
-                    if store.selectedJobs.contains(where: { $0.analysis != nil && $0.settings.usesCRF }) {
-                        Button("采用所选文件的建议质量", action: store.recommendSelectedQuality)
-                            .disabled(!store.canStartWork)
-                        Text("仅调整软件恒定质量任务的 CRF。").font(.caption).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
+                GlassEffectContainer(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(alignment: .center, spacing: 10) {
+                                primaryBatchControls
+                                Spacer(minLength: 16)
+                                runButton
+                            }
+                            VStack(alignment: .leading, spacing: 10) {
+                                primaryBatchControls
+                                runButton
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+
+                        if !analyzedJobs.isEmpty {
+                            Divider().padding(.horizontal, 16)
+                            batchAnalysisSummaryStrip
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 12)
+                                .transition(.opacity.combined(with: .move(edge: .top)))
+                        }
+
+                        Divider().padding(.horizontal, 16)
+                        batchUtilityStrip
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                    }
+                    .modifier(GlassSurface(radius: 18))
+                    .animation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.86), value: analyzedJobs.count)
+                    .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: store.replaceableSelectedJobs.count)
+                }.disabled(store.isBusy || store.isImporting)
                 WorkspaceCard(title: "逐项计划", icon: "list.bullet.rectangle") {
                     Text("规则按文件分别计算。点击文件名查看预览。")
                         .font(.caption).foregroundStyle(.secondary)
@@ -96,26 +135,84 @@ struct BatchWorkspace: View {
                     .font(.caption).foregroundStyle(.secondary)
             }.padding(24).frame(maxWidth: 1080).frame(maxWidth: .infinity)
         }
+        .confirmationDialog("批量替换原文件", isPresented: $confirmBatchReplace, titleVisibility: .visible) {
+            Button("移至废纸篓并替换（\(store.replaceableSelectedJobs.count) 项）", role: .destructive) {
+                store.replaceOriginals(ids: store.replaceableSelectedJobs.map(\.id))
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("将用压缩后的成片替换已完成的 \(store.replaceableSelectedJobs.count) 个原文件，原文件会移至废纸篓以便随时恢复。")
+        }
     }
-    private var actions: some View {
-        HStack(spacing: 10) {
-            Button("预设", systemImage: "slider.horizontal.3") { store.showPresets = true }
+    private var primaryBatchControls: some View {
+        HStack(alignment: .center, spacing: 10) {
+            AnalyzeButton(store: store)
+            RecommendedButton(store: store)
             EstimateButton(store: store)
-            Button("转码前检查", systemImage: "checklist", action: store.checkSelectedBeforeEncoding)
-                .disabled(!store.canStartWork)
-            Button(action: store.undoSettings) { Image(systemName: "arrow.uturn.backward") }.help("撤销上次整组设置操作").disabled(!store.canUndoSettings)
-        }.buttonStyle(.borderless).controlSize(.small).padding(12).modifier(GlassSurface())
+        }
     }
-    private var runButton: some View {
-        HStack {
+    private var batchAnalysisSummaryStrip: some View {
+        let downscaleCount = analyzedJobs.filter { $0.analysis?.suggestsHalfSize == true }.count
+        let fpsCount = analyzedJobs.filter { $0.analysis?.suggestedFPS != nil }.count
+        return HStack(alignment: .center, spacing: 12) {
+            Label("已完成 \(analyzedJobs.count)/\(store.selectedJobs.count) 项画面分析", systemImage: "sparkles")
+                .font(.caption.weight(.medium))
+            if downscaleCount > 0 {
+                Text("\(downscaleCount) 项可降尺寸")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if fpsCount > 0 {
+                Text("\(fpsCount) 项可降帧率")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Text("现可点击「采用建议」应用推荐参数")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+    private var batchUtilityStrip: some View {
+        HStack(alignment: .center, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
+                Button("预设", systemImage: "slider.horizontal.3") { store.showPresets = true }
+                Button("转码前检查", systemImage: "checklist", action: store.checkSelectedBeforeEncoding)
+                    .disabled(!store.canStartWork)
+                Button(action: store.undoSettings) {
+                    Image(systemName: "arrow.uturn.backward")
+                }
+                .help("撤销上次整组设置操作")
+                .disabled(!store.canUndoSettings)
+            }
+            .buttonStyle(.borderless)
+            .controlSize(.small)
+            Spacer(minLength: 12)
             if store.retryableSelectionCount > 0 {
                 Button("重试 \(store.retryableSelectionCount) 项", systemImage: "arrow.clockwise", action: store.retrySelection)
-                    .buttonStyle(.glass).disabled(!store.canStartWork)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(!store.canStartWork)
             }
-            Button("转码所选 \(store.selectedJobs.count) 项", systemImage: "play.fill", action: store.startSelected)
-                .buttonStyle(.glassProminent).disabled(!store.canStartWork)
-                .help("处理所有选中项，包含选中的已完成项；只重试失败或取消项请使用重试按钮。")
+            if !store.replaceableSelectedJobs.isEmpty {
+                Button {
+                    confirmBatchReplace = true
+                } label: {
+                    Label("替换原文件（\(store.replaceableSelectedJobs.count)）", systemImage: "arrow.triangle.2.circlepath")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .help("用本次压缩成片替换已完成项的原文件，原文件会安全移至废纸篓。")
+            }
         }
+    }
+    private var runButton: some View {
+        Button("转码所选 \(store.selectedJobs.count) 项", systemImage: "play.fill", action: store.startSelected)
+            .buttonStyle(.glassProminent)
+            .controlSize(.regular)
+            .fixedSize()
+            .disabled(!store.canStartWork)
+            .help("处理所有选中项，包含选中的已完成项；只重试失败或取消项请使用重试按钮。")
     }
 }
 

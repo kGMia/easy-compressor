@@ -603,8 +603,271 @@ struct JobFailureView: View {
 }
 
 
+struct CompressionRatioDonutView: View {
+    let inputBytes: Int64
+    let outputBytes: Int64?
+    let estimateRange: ClosedRange<Int64>?
+    let isActual: Bool
+    var size: CGFloat = 132
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var appeared = false
+
+    private var effectiveOutput: Int64? {
+        if let outputBytes { return outputBytes }
+        if let range = estimateRange { return (range.lowerBound + range.upperBound) / 2 }
+        return nil
+    }
+    private var outputRatio: Double? {
+        guard inputBytes > 0, let out = effectiveOutput else { return nil }
+        return max(0, Double(out) / Double(inputBytes))
+    }
+    private var savedRatio: Double? {
+        outputRatio.map { 1.0 - $0 }
+    }
+    private var isGrowing: Bool {
+        (outputRatio ?? 0) > 1.0
+    }
+    private var ringGradient: AngularGradient {
+        if isGrowing {
+            return AngularGradient(colors: [.orange.opacity(0.8), .orange], center: .center)
+        }
+        if (outputRatio ?? 1) <= 0.55 {
+            return AngularGradient(colors: [.accentColor, .teal], center: .center)
+        }
+        return AngularGradient(colors: [.accentColor.opacity(0.85), .accentColor], center: .center)
+    }
+
+    var body: some View {
+        let clampedOutput = min(1.0, max(0.03, outputRatio ?? 0))
+        let animatedOutput = appeared ? clampedOutput : 0
+        let lineWidth = max(11, size * 0.11)
+        let ringAnimation: Animation? = reduceMotion ? nil : .spring(response: 0.58, dampingFraction: 0.84)
+
+        VStack(spacing: 10) {
+            ZStack {
+                Circle()
+                    .stroke(Color.primary.opacity(0.065), lineWidth: lineWidth)
+                if let ratio = outputRatio {
+                    if ratio < 1.0 {
+                        Circle()
+                            .trim(from: animatedOutput, to: appeared ? 1.0 : 0)
+                            .stroke(
+                                Color.green.opacity(0.24),
+                                style: StrokeStyle(lineWidth: lineWidth, lineCap: .butt)
+                            )
+                            .rotationEffect(.degrees(-90))
+                            .animation(ringAnimation, value: animatedOutput)
+                            .animation(ringAnimation, value: appeared)
+                    }
+                    Circle()
+                        .trim(from: 0, to: animatedOutput)
+                        .stroke(
+                            ringGradient,
+                            style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
+                        )
+                        .rotationEffect(.degrees(-90))
+                        .shadow(color: (isGrowing ? Color.orange : Color.accentColor).opacity(0.18), radius: 4, y: 1)
+                        .animation(ringAnimation, value: animatedOutput)
+                        .animation(ringAnimation, value: appeared)
+                }
+                VStack(spacing: 2) {
+                    if let saved = savedRatio, let ratio = outputRatio {
+                        Text(isGrowing ? "体积增加" : (isActual ? "已节省" : "预计节省"))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        Text(abs(saved), format: .percent.precision(.fractionLength(0)))
+                            .font(.system(.title2, design: .rounded, weight: .bold))
+                            .monospacedDigit()
+                            .contentTransition(.numericText())
+                            .foregroundStyle(isGrowing ? .orange : (saved >= 0.25 ? .green : .primary))
+                        HStack(spacing: 2) {
+                            Text("占原片")
+                            Text(ratio, format: .percent.precision(.fractionLength(0)))
+                                .contentTransition(.numericText())
+                        }
+                        .font(.caption2)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                    } else {
+                        Text("待估算")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text("—")
+                            .font(.system(.title3, design: .rounded, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+                .animation(ringAnimation, value: effectiveOutput)
+            }
+            .frame(width: size, height: size)
+            .padding(lineWidth / 2)
+
+            if outputRatio != nil {
+                HStack(spacing: 12) {
+                    legendDot(color: isGrowing ? .orange : .accentColor, label: isActual ? "输出" : "预计")
+                    if !isGrowing {
+                        legendDot(color: .green.opacity(0.55), label: "节省")
+                    }
+                }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            }
+        }
+        .onAppear {
+            if reduceMotion { appeared = true }
+            else { withAnimation(.spring(response: 0.6, dampingFraction: 0.85)) { appeared = true } }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func legendDot(color: Color, label: String) -> some View {
+        HStack(spacing: 4) {
+            Circle().fill(color).frame(width: 6, height: 6)
+            Text(LocalizedStringKey(label))
+        }
+    }
+}
+
+struct SizeComparisonBarView: View {
+    let inputBytes: Int64
+    let outputBytes: Int64?
+    let estimateRange: ClosedRange<Int64>?
+    let isActual: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var effectiveOutput: Int64? {
+        if let outputBytes { return outputBytes }
+        if let range = estimateRange { return (range.lowerBound + range.upperBound) / 2 }
+        return nil
+    }
+    private var maxReference: Double {
+        let upper = max(inputBytes, outputBytes ?? 0, estimateRange?.upperBound ?? 0)
+        return Double(max(1, upper))
+    }
+    private var savedBytes: Int64? {
+        guard let out = effectiveOutput else { return nil }
+        return inputBytes - out
+    }
+
+    var body: some View {
+        let barAnimation: Animation? = reduceMotion ? nil : .spring(response: 0.48, dampingFraction: 0.86)
+        VStack(alignment: .leading, spacing: 11) {
+            barRow(
+                label: "原始大小",
+                valueText: Display.bytes(inputBytes),
+                fraction: Double(inputBytes) / maxReference,
+                rangeFractions: nil,
+                gradient: LinearGradient(colors: [Color.secondary.opacity(0.35), Color.secondary.opacity(0.5)], startPoint: .leading, endPoint: .trailing),
+                bandTint: .secondary,
+                animation: barAnimation
+            )
+            barRow(
+                label: isActual ? "实际输出" : "预计输出",
+                valueText: outputValueText,
+                fraction: effectiveOutput.map { Double($0) / maxReference } ?? 0,
+                rangeFractions: isActual ? nil : estimateRange.map {
+                    (Double($0.lowerBound) / maxReference)...(Double($0.upperBound) / maxReference)
+                },
+                gradient: (savedBytes ?? 0) < 0
+                    ? LinearGradient(colors: [.orange.opacity(0.8), .orange], startPoint: .leading, endPoint: .trailing)
+                    : LinearGradient(colors: [.accentColor.opacity(0.85), .teal], startPoint: .leading, endPoint: .trailing),
+                bandTint: (savedBytes ?? 0) < 0 ? .orange : .accentColor,
+                animation: barAnimation
+            )
+            if let saved = savedBytes {
+                HStack(spacing: 6) {
+                    Image(systemName: saved >= 0 ? "arrow.down.circle.fill" : "arrow.up.circle.fill")
+                        .foregroundStyle(saved >= 0 ? .green : .orange)
+                    if saved >= 0 {
+                        Text(isActual ? "实际节省" : "预计节省")
+                            .foregroundStyle(.secondary)
+                        Text(Display.bytes(saved))
+                            .fontWeight(.semibold)
+                            .foregroundStyle(.green)
+                            .contentTransition(.numericText())
+                    } else {
+                        Text(isActual ? "体积增加" : "预计增加")
+                            .foregroundStyle(.secondary)
+                        Text(Display.bytes(-saved))
+                            .fontWeight(.semibold)
+                            .foregroundStyle(.orange)
+                            .contentTransition(.numericText())
+                    }
+                    Spacer()
+                    if !isActual, let range = estimateRange, inputBytes > 0 {
+                        let lowRatio = Double(range.lowerBound) / Double(inputBytes)
+                        let highRatio = Double(range.upperBound) / Double(inputBytes)
+                        HStack(spacing: 2) {
+                            Text(lowRatio, format: .percent.precision(.fractionLength(0)))
+                                .contentTransition(.numericText())
+                            Text("–")
+                            Text(highRatio, format: .percent.precision(.fractionLength(0)))
+                                .contentTransition(.numericText())
+                        }
+                        .foregroundStyle(.secondary)
+                    }
+                }
+                .font(.caption)
+                .monospacedDigit()
+                .animation(barAnimation, value: saved)
+            }
+        }
+    }
+
+    private var outputValueText: String {
+        if let outputBytes { return Display.bytes(outputBytes) }
+        if let range = estimateRange { return "\(Display.bytes(range.lowerBound)) – \(Display.bytes(range.upperBound))" }
+        return "—"
+    }
+
+    private func barRow(
+        label: String,
+        valueText: String,
+        fraction: Double,
+        rangeFractions: ClosedRange<Double>?,
+        gradient: LinearGradient,
+        bandTint: Color,
+        animation: Animation?
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text(LocalizedStringKey(label)).font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Text(valueText).font(.caption.weight(.medium)).monospacedDigit().contentTransition(.numericText())
+            }
+            GeometryReader { geo in
+                let width = max(1, geo.size.width)
+                let clamped = min(1, max(0, fraction))
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.primary.opacity(0.065))
+                    if let range = rangeFractions {
+                        let low = min(1, max(0, range.lowerBound))
+                        let high = min(1, max(low, range.upperBound))
+                        Capsule()
+                            .fill(bandTint.opacity(0.2))
+                            .frame(width: max(6, width * (high - low)))
+                            .offset(x: width * low)
+                            .animation(animation, value: low)
+                            .animation(animation, value: high)
+                    }
+                    if clamped > 0 {
+                        Capsule()
+                            .fill(gradient)
+                            .frame(width: max(6, width * clamped))
+                            .animation(animation, value: clamped)
+                    }
+                }
+            }
+            .frame(height: 8)
+        }
+    }
+}
+
 struct AnalysisSummary: View {
     let analysis: ContentAnalysis
+    var recommendedCRF: Int? = nil
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     private var conclusion: String {
         switch (analysis.suggestsHalfSize, analysis.suggestedFPS != nil) {
         case (true, true): "可试验半尺寸与较低帧率"
@@ -613,32 +876,82 @@ struct AnalysisSummary: View {
         case (false, false): "建议保留尺寸和帧率"
         }
     }
+    private var detailLevelLabel: String {
+        if analysis.spatialResidual < 8 { return "平滑 / 低细节" }
+        if analysis.spatialResidual < 20 { return "中等细节" }
+        return "高纹理 / 高细节"
+    }
+    private var detailFraction: Double {
+        min(1, max(0, analysis.spatialResidual / 40.0))
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label(LocalizedStringKey(conclusion), systemImage: "viewfinder").font(.subheadline.weight(.medium))
-            HStack(alignment: .top, spacing: 16) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("近似重复帧").font(.caption).foregroundStyle(.secondary)
-                    Text(analysis.duplicateFraction, format: .percent.precision(.fractionLength(0))).monospacedDigit()
-                    ProgressView(value: min(1, max(0, analysis.duplicateFraction))).accessibilityLabel("近似重复帧占比")
-                }.frame(maxWidth: .infinity, alignment: .leading)
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("空间残差").font(.caption).foregroundStyle(.secondary)
-                    Text(String(format: "%.2f / 255", analysis.spatialResidual)).monospacedDigit()
-                }.frame(maxWidth: .infinity, alignment: .leading)
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("采样帧数").font(.caption).foregroundStyle(.secondary)
-                    Text("\(analysis.sampledFrames)").monospacedDigit()
-                }.frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 8) {
+                Label(LocalizedStringKey(conclusion), systemImage: "viewfinder")
+                    .font(.subheadline.weight(.medium))
+                if let crf = recommendedCRF {
+                    Text(L10n.fmt("建议 CRF %lld", crf))
+                        .font(.caption.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(Color.accentColor)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Color.accentColor.opacity(0.12), in: Capsule())
+                }
+                Spacer()
+                Text(L10n.fmt("采样 %lld 帧", analysis.sampledFrames))
+                    .font(.caption2)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
             }
-            Text("采样建议仅供参考，请对比后采用。").font(.caption).foregroundStyle(.secondary)
+            HStack(alignment: .top, spacing: 16) {
+                meterColumn(
+                    title: "近似重复帧",
+                    value: Text(analysis.duplicateFraction, format: .percent.precision(.fractionLength(0))),
+                    fraction: min(1, max(0, analysis.duplicateFraction)),
+                    tint: analysis.duplicateFraction >= 0.35 ? .green : .accentColor,
+                    subtitle: nil
+                )
+                meterColumn(
+                    title: "空间残差",
+                    value: Text(String(format: "%.1f", analysis.spatialResidual)),
+                    fraction: detailFraction,
+                    tint: detailFraction >= 0.5 ? .orange : .accentColor,
+                    subtitle: detailLevelLabel
+                )
+            }
             DisclosureGroup("采样依据与限制") {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 7) {
+                    VStack(alignment: .leading, spacing: 6) {
                         ForEach(analysis.findings, id: \.self) { Text($0).frame(maxWidth: .infinity, alignment: .leading) }
                     }.font(.caption).foregroundStyle(.secondary).textSelection(.enabled).padding(.top, 6)
-                }.frame(maxHeight: 220)
+                }.frame(maxHeight: 200)
             }.font(.caption)
         }
+    }
+
+    private func meterColumn(title: String, value: Text, fraction: Double, tint: Color, subtitle: String?) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text(LocalizedStringKey(title)).font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                value.font(.caption.weight(.semibold)).monospacedDigit()
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.primary.opacity(0.07))
+                    Capsule()
+                        .fill(tint.opacity(0.85))
+                        .frame(width: max(4, geo.size.width * fraction))
+                        .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.85), value: fraction)
+                }
+            }
+            .frame(height: 6)
+            if let subtitle {
+                Text(LocalizedStringKey(subtitle)).font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

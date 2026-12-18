@@ -1,9 +1,7 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
-    "" : {
-
-    },
+    "" : {},
     " · 失败 %@ 项" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -701,9 +699,7 @@
         }
       }
     },
-    "%lld" : {
-
-    },
+    "%lld" : {},
     "%lld · %@" : {
       "localizations" : {
         "zh-Hans" : {
@@ -933,9 +929,7 @@
         }
       }
     },
-    "0" : {
-
-    },
+    "0" : {},
     "0 关闭。高通削减低频，低通削减高频；需要 AAC。" : {
       "localizations" : {
         "en" : {
@@ -958,9 +952,7 @@
         }
       }
     },
-    "0.5×" : {
-
-    },
+    "0.5×" : {},
     "1:1 · 自定义滤镜前" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -984,18 +976,10 @@
         }
       }
     },
-    "1.5×" : {
-
-    },
-    "1×" : {
-
-    },
-    "2×" : {
-
-    },
-    "10" : {
-
-    },
+    "1.5×" : {},
+    "1×" : {},
+    "2×" : {},
+    "10" : {},
     "10-bit 可减少处理中的色带，不会恢复已丢失的细节。" : {
       "localizations" : {
         "en" : {
@@ -1041,24 +1025,12 @@
         }
       }
     },
-    "30" : {
-
-    },
-    "44.1 kHz" : {
-
-    },
-    "48 kHz" : {
-
-    },
-    "65" : {
-
-    },
-    "96 kHz" : {
-
-    },
-    "2500" : {
-
-    },
+    "30" : {},
+    "44.1 kHz" : {},
+    "48 kHz" : {},
+    "65" : {},
+    "96 kHz" : {},
+    "2500" : {},
     "AAC · %lld 轨 · %lld kb/s / 轨" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1150,9 +1122,7 @@
         }
       }
     },
-    "CRF" : {
-
-    },
+    "CRF" : {},
     "CRF %lld → %lld · 请重新试编码并比较画质，可撤销；其他参数保持" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1311,9 +1281,7 @@
         }
       }
     },
-    "HDR → SDR" : {
-
-    },
+    "HDR → SDR" : {},
     "HDR 灰度采样不等于线性光或 SDR 画质评估，因此不推荐半尺寸。" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1382,12 +1350,8 @@
         }
       }
     },
-    "MaxCLL" : {
-
-    },
-    "MaxFALL" : {
-
-    },
+    "MaxCLL" : {},
+    "MaxFALL" : {},
     "SDR 参考白（nit）" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -23199,6 +23163,1768 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "預設音軌"
+          }
+        }
+      }
+    },
+    "–" : {},
+    "—" : {},
+    "%lld 项可降尺寸" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld downscale suggested"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 项可降尺寸"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 項可降尺寸"
+          }
+        }
+      }
+    },
+    "%lld 项可降帧率" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld lower FPS suggested"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 项可降帧率"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 項可降幀率"
+          }
+        }
+      }
+    },
+    "中等细节" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Medium Detail"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "中等细节"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "中等細節"
+          }
+        }
+      }
+    },
+    "仅更新建议质量（CRF）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update Suggested Quality (CRF) Only"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅更新建议质量（CRF）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "僅更新建議品質（CRF）"
+          }
+        }
+      }
+    },
+    "体积增加" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Size Increase"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "体积增加"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "體積增加"
+          }
+        }
+      }
+    },
+    "保留上次成片可供对比" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous output kept for comparison"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保留上次成片可供对比"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保留上次成片可供對比"
+          }
+        }
+      }
+    },
+    "先分析并采用逐文件推荐参数，再试编码确认，最后统一开始批量转码。支持整组撤销。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analyze and apply per-file recommendations first, verify with a trial encode, then start batch transcoding. Supports batch undo."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先分析并采用逐文件推荐参数，再试编码确认，最后统一开始批量转码。支持整组撤销。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先分析並套用逐檔案建議參數，再試編碼確認，最後統一開始批次轉檔。支援整組還原。"
+          }
+        }
+      }
+    },
+    "先分析画面获取推荐质量与分段建议，再一键采用；推荐默认保留原尺寸和帧率。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analyze content for quality and segment recommendations, then apply in one click. Original resolution and frame rate are kept by default."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先分析画面获取推荐质量与分段建议，再一键采用；推荐默认保留原尺寸和帧率。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先分析畫面取得建議畫質與分段建議，再一鍵套用；建議預設保留原尺寸與影格率。"
+          }
+        }
+      }
+    },
+    "写入替换文件失败，原文件位于废纸篓中，请手动检查：%@" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed to finalize replacement; original file is safely in Trash: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写入替换文件失败，原文件位于废纸篓中，请手动检查：%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "寫入取代檔案失敗，原檔案位於垃圾桶中，請手動檢查：%@"
+          }
+        }
+      }
+    },
+    "写入替换文件失败，已自动恢复原文件：%@" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed to finalize replacement; original file has been restored: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写入替换文件失败，已自动恢复原文件：%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "寫入取代檔案失敗，已自動復原原檔案：%@"
+          }
+        }
+      }
+    },
+    "准备替换文件失败，原文件未受影响：%@" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed to stage replacement file; original is untouched: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "准备替换文件失败，原文件未受影响：%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "準備取代檔案失敗，原檔案未受影響：%@"
+          }
+        }
+      }
+    },
+    "分析 %lld 项" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analyze %lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分析 %lld 项"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分析 %lld 項"
+          }
+        }
+      }
+    },
+    "分析与试编码" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analysis & Trial Encode"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分析与试编码"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分析與試編碼"
+          }
+        }
+      }
+    },
+    "压缩工作流" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compression Workflow"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "压缩工作流"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "壓縮工作流程"
+          }
+        }
+      }
+    },
+    "压缩概览" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compression Overview"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "压缩概览"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "壓縮概覽"
+          }
+        }
+      }
+    },
+    "原文件「%@」不存在或无法访问，已取消替换。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original file \"%@\" is missing or inaccessible. Replacement cancelled."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原文件「%@」不存在或无法访问，已取消替换。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原檔案「%@」不存在或無法存取，已取消取代。"
+          }
+        }
+      }
+    },
+    "原文件与输出文件指向同一文件，无需替换。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Source and output point to the same file."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原文件与输出文件指向同一文件，无需替换。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原檔案與輸出檔案指向同一檔案，無需取代。"
+          }
+        }
+      }
+    },
+    "原文件所在文件夹「%@」不可写，请检查权限后重试。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folder \"%@\" is not writable. Check permissions and try again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原文件所在文件夹「%@」不可写，请检查权限后重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原檔案所在資料夾「%@」不可寫入，請檢查權限後重試。"
+          }
+        }
+      }
+    },
+    "参数粗估" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Heuristic"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "参数粗估"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "參數粗估"
+          }
+        }
+      }
+    },
+    "基于画面分析结果采用推荐编码、质量与色彩（优先 AV1，跟随源位深、保留 HDR）；支持整组撤销。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apply suggested codec, quality, and color based on frame analysis (AV1 preferred, preserving bit depth and HDR). Supports batch undo."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "基于画面分析结果采用推荐编码、质量与色彩（优先 AV1，跟随源位深、保留 HDR）；支持整组撤销。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "根據畫面分析結果採用推薦編碼、品質與色彩（優先 AV1，跟隨源位深、保留 HDR）；支援整組撤銷。"
+          }
+        }
+      }
+    },
+    "实测成片" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actual Output"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "实测成片"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "實測成片"
+          }
+        }
+      }
+    },
+    "实际节省" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actual Saved"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "实际节省"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "實際節省"
+          }
+        }
+      }
+    },
+    "将用压缩后的成片替换原文件「%@」，原文件会移至废纸篓以便随时恢复。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace \"%@\" with the compressed output. The original file will be moved to Trash so you can restore it anytime."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将用压缩后的成片替换原文件「%@」，原文件会移至废纸篓以便随时恢复。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "將以壓縮後的成片取代原檔案「%@」，原檔案會移至垃圾桶以便隨時復原。"
+          }
+        }
+      }
+    },
+    "将用压缩后的成片替换原文件「%@」，原文件会移至废纸篓以便随时恢复。由于输出格式不同，替换后的文件名为「%@」。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace \"%@\" with the compressed output. The original will be moved to Trash. Because the container format changed, the replaced file will be named \"%@\"."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将用压缩后的成片替换原文件「%@」，原文件会移至废纸篓以便随时恢复。由于输出格式不同，替换后的文件名为「%@」。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "將以壓縮後的成片取代原檔案「%@」，原檔案會移至垃圾桶以便隨時復原。由於輸出格式不同，取代後的檔案名稱為「%@」。"
+          }
+        }
+      }
+    },
+    "将用压缩后的成片替换已完成的 %lld 个原文件，原文件会移至废纸篓以便随时恢复。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace %lld completed original files with their compressed outputs. Originals will be moved to Trash so you can restore them anytime."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将用压缩后的成片替换已完成的 %lld 个原文件，原文件会移至废纸篓以便随时恢复。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "將以壓縮後的成片取代已完成的 %lld 個原檔案，原檔案會移至垃圾桶以便隨時復原。"
+          }
+        }
+      }
+    },
+    "已分析" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analyzed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已分析"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已分析"
+          }
+        }
+      }
+    },
+    "已完成 %lld/%lld 项画面分析" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analyzed %lld/%lld items"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已完成 %lld/%lld 项画面分析"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已完成 %lld/%lld 項畫面分析"
+          }
+        }
+      }
+    },
+    "已替换 %lld/%lld 项原文件（原文件已移至废纸篓）" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replaced %lld/%lld original files (originals moved to Trash)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已替换 %lld/%lld 项原文件（原文件已移至废纸篓）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已取代 %lld/%lld 項原檔案（原檔案已移至垃圾桶）"
+          }
+        }
+      }
+    },
+    "已替换原文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original Replaced"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已替换原文件"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已取代原檔案"
+          }
+        }
+      }
+    },
+    "已替换原文件，原文件位于废纸篓" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original replaced (previous file is in Trash)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已替换原文件，原文件位于废纸篓"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已取代原檔案，原檔案位於垃圾桶"
+          }
+        }
+      }
+    },
+    "已替换原文件，原文件已移至废纸篓" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original file replaced and moved to Trash"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已替换原文件，原文件已移至废纸篓"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已取代原檔案，原檔案已移至垃圾桶"
+          }
+        }
+      }
+    },
+    "已节省" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已节省"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已節省"
+          }
+        }
+      }
+    },
+    "平滑 / 低细节" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smooth / Low Detail"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "平滑 / 低细节"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "平滑／低細節"
+          }
+        }
+      }
+    },
+    "建议 CRF %lld" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suggested CRF %lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "建议 CRF %lld"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "建議 CRF %lld"
+          }
+        }
+      }
+    },
+    "开始编码" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start Encoding"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开始编码"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開始編碼"
+          }
+        }
+      }
+    },
+    "待估算" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pending"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "待估算"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "待估算"
+          }
+        }
+      }
+    },
+    "扫描全片复杂度变化，自动生成差异化质量分段。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan timeline complexity to automatically generate per-segment quality overrides."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "扫描全片复杂度变化，自动生成差异化质量分段。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "掃描全片複雜度變化，自動產生差異化畫質分段。"
+          }
+        }
+      }
+    },
+    "批量压缩概览" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Batch Compression Overview"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "批量压缩概览"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "批次壓縮概覽"
+          }
+        }
+      }
+    },
+    "批量工作流" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Batch Workflow"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "批量工作流"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "批次工作流程"
+          }
+        }
+      }
+    },
+    "批量替换原文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace Original Files"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "批量替换原文件"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "批次取代原檔案"
+          }
+        }
+      }
+    },
+    "数据来源" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estimate Source"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "数据来源"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "資料來源"
+          }
+        }
+      }
+    },
+    "无法将原文件移至废纸篓（当前卷可能不支持废纸篓或权限不足），已取消替换：%@" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not move original file to Trash (volume may not support Trash or lacks permission). Replacement cancelled: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法将原文件移至废纸篓（当前卷可能不支持废纸篓或权限不足），已取消替换：%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法將原檔案移至垃圾桶（目前磁碟區可能不支援垃圾桶或權限不足），已取消取代：%@"
+          }
+        }
+      }
+    },
+    "暂不支持直接替换符号链接「%@」，请手动处理。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replacing symbolic link \"%@\" directly is not supported."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂不支持直接替换符号链接「%@」，请手动处理。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暫不支援直接取代符號連結「%@」，請手動處理。"
+          }
+        }
+      }
+    },
+    "替换原文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace Original"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "替换原文件"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取代原檔案"
+          }
+        }
+      }
+    },
+    "替换原文件（%lld）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace Originals (%lld)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "替换原文件（%lld）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取代原檔案（%lld）"
+          }
+        }
+      }
+    },
+    "正在替换 %lld 个原文件…" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replacing %lld original files…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在替换 %lld 个原文件…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在取代 %lld 個原檔案…"
+          }
+        }
+      }
+    },
+    "正在替换原文件 · %@" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replacing original · %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在替换原文件 · %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在取代原檔案 · %@"
+          }
+        }
+      }
+    },
+    "现可点击「采用建议」应用推荐参数" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click \"Apply Suggestions\" to use recommended settings"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "现可点击「采用建议」应用推荐参数"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現可點擊「採用建議」套用推薦參數"
+          }
+        }
+      }
+    },
+    "用本次压缩成片替换原文件，原文件会安全移至废纸篓。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace the original file with the compressed output. The original will be moved safely to Trash."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用本次压缩成片替换原文件，原文件会安全移至废纸篓。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以本次壓縮成片取代原檔案，原檔案會安全移至垃圾桶。"
+          }
+        }
+      }
+    },
+    "用本次压缩成片替换已完成项的原文件，原文件会安全移至废纸篓。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace original files for completed items with their compressed outputs. Originals will be moved safely to Trash."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用本次压缩成片替换已完成项的原文件，原文件会安全移至废纸篓。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以本次壓縮成片取代已完成項的原檔案，原檔案會安全移至垃圾桶。"
+          }
+        }
+      }
+    },
+    "目标位置已存在同名文件「%@」，为避免误覆盖已取消替换。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A file named \"%@\" already exists at the destination. Replacement cancelled to prevent overwriting."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目标位置已存在同名文件「%@」，为避免误覆盖已取消替换。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目標位置已存在同名檔案「%@」，為避免誤覆蓋已取消取代。"
+          }
+        }
+      }
+    },
+    "移至废纸篓并替换" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move Original to Trash & Replace"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移至废纸篓并替换"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移至垃圾桶並取代"
+          }
+        }
+      }
+    },
+    "移至废纸篓并替换（%lld 项）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move to Trash & Replace (%lld)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移至废纸篓并替换（%lld 项）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移至垃圾桶並取代（%lld 項）"
+          }
+        }
+      }
+    },
+    "空间细节复杂度" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spatial detail complexity"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "空间细节复杂度"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "空間細節複雜度"
+          }
+        }
+      }
+    },
+    "编码质量" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encoding Quality"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编码质量"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編碼畫質"
+          }
+        }
+      }
+    },
+    "自动分段" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto Segments"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动分段"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自動分段"
+          }
+        }
+      }
+    },
+    "节省" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "节省"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "節省"
+          }
+        }
+      }
+    },
+    "获取并采用建议" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analyze & Recommend"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "获取并采用建议"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取得並套用建議"
+          }
+        }
+      }
+    },
+    "试编码" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trial Encode"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "试编码"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "試編碼"
+          }
+        }
+      }
+    },
+    "试编码与对比" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trial Encode & Compare"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "试编码与对比"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "試編碼與對比"
+          }
+        }
+      }
+    },
+    "试编码与画质检查" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trial Encode & Check"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "试编码与画质检查"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "試編碼與畫質檢查"
+          }
+        }
+      }
+    },
+    "试编码对比" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trial & Compare"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "试编码对比"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "試編碼比對"
+          }
+        }
+      }
+    },
+    "试编码片段已就绪" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trial encode clip ready"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "试编码片段已就绪"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "試編碼片段已就緒"
+          }
+        }
+      }
+    },
+    "试编码采样" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trial Sample"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "试编码采样"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "試編碼取樣"
+          }
+        }
+      }
+    },
+    "请先完成「分析画面」，分析完成后即可采用推荐参数。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Run \"Analyze\" first to enable applying recommended settings."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先完成「分析画面」，分析完成后即可采用推荐参数。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請先完成「分析畫面」，分析完成後即可採用推薦參數。"
+          }
+        }
+      }
+    },
+    "转码已完成，可对比画质或替换原文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encoding complete — compare quality or replace original"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "转码已完成，可对比画质或替换原文件"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "轉碼已完成，可對比畫質或取代原檔案"
+          }
+        }
+      }
+    },
+    "输出文件「%@」不存在或无法访问，已取消替换。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Output file \"%@\" is missing or inaccessible. Replacement cancelled."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "输出文件「%@」不存在或无法访问，已取消替换。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "輸出檔案「%@」不存在或無法存取，已取消取代。"
+          }
+        }
+      }
+    },
+    "输出文件「%@」为空，为保护原文件已取消替换。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Output file \"%@\" is empty. Replacement cancelled to protect the original."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "输出文件「%@」为空，为保护原文件已取消替换。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "輸出檔案「%@」為空，為保護原檔案已取消取代。"
+          }
+        }
+      }
+    },
+    "输出文件大小已变化（预期 %@，当前 %@），为保护原文件已取消替换。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Output file size changed (expected %@, actual %@). Replacement cancelled to protect the original."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "输出文件大小已变化（预期 %@，当前 %@），为保护原文件已取消替换。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "輸出檔案大小已變化（預期 %@，目前 %@），為保護原檔案已取消取代。"
+          }
+        }
+      }
+    },
+    "采样 %lld 帧" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld sampled frames"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "采样 %lld 帧"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取樣 %lld 幀"
+          }
+        }
+      }
+    },
+    "采用全部推荐（编码、质量与色彩）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apply All Suggestions (Codec, Quality & Color)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "采用全部推荐（编码、质量与色彩）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "採用全部推薦（編碼、品質與色彩）"
+          }
+        }
+      }
+    },
+    "采用建议" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apply Suggestions"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "采用建议"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "採用建議"
+          }
+        }
+      }
+    },
+    "采用建议 CRF %lld" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apply Recommended CRF %lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "采用建议 CRF %lld"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "套用建議 CRF %lld"
+          }
+        }
+      }
+    },
+    "采用建议质量" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apply Recommended Quality"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "采用建议质量"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "套用建議畫質"
+          }
+        }
+      }
+    },
+    "预计" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Est."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "预计"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "預計"
+          }
+        }
+      }
+    },
+    "预计增加" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Est. Increase"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "预计增加"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "預計增加"
+          }
+        }
+      }
+    },
+    "预计节省" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Est. Saved"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "预计节省"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "預計節省"
+          }
+        }
+      }
+    },
+    "高纹理 / 高细节" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "High Texture / Detail"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "高纹理 / 高细节"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "高紋理／高細節"
           }
         }
       }

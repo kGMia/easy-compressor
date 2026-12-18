@@ -103,18 +103,38 @@ struct RemainingQueueView: View {
 
 struct RecommendedButton: View {
     @Bindable var store: AppStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var hasAnalysis: Bool {
+        store.selectedJobs.contains { $0.analysis != nil }
+    }
+    private var canAdjustCRFOnly: Bool {
+        store.selectedJobs.contains { $0.analysis != nil && $0.settings.usesCRF }
+    }
+    private var isEnabled: Bool {
+        !store.isBusy && !store.isImporting && !store.selectionIDs.isEmpty && hasAnalysis
+    }
     var body: some View {
-        HStack(spacing: 4) {
-            Button { store.applyRecommended() } label: {
-                Label("采用推荐", systemImage: "sparkles").frame(height: 18)
-            }.buttonStyle(.bordered)
-                .help("优先 AV1，按引擎能力选择编码并推荐质量，跟随源位深、保留 HDR；保留现有剪辑、尺寸、帧率与滤镜。支持整组撤销。")
-            Menu {
-                Button("同时采用现有采样的降采样建议") { store.applyRecommended(includeAnalysis: true) }
-                    .disabled(!store.selectedJobs.contains { $0.analysis != nil })
-                Text("采样可能误判细节与帧率，应用后请比较画质。")
-            } label: { Image(systemName: "chevron.down").frame(width: 12, height: 18) }.menuStyle(.borderedButton).menuIndicator(.hidden).fixedSize()
-        }.controlSize(.regular).disabled(store.isBusy || store.isImporting || store.selectionIDs.isEmpty)
+        Menu {
+            Button("采用全部推荐（编码、质量与色彩）") { store.applyRecommended() }
+            Button("仅更新建议质量（CRF）", action: store.recommendSelectedQuality)
+                .disabled(!canAdjustCRFOnly || !store.canStartWork)
+            Button("同时采用现有采样的降采样建议") { store.applyRecommended(includeAnalysis: true) }
+            Divider()
+            Text("采样可能误判细节与帧率，应用后请比较画质。")
+        } label: {
+            Label("采用建议", systemImage: "sparkles")
+        } primaryAction: {
+            store.applyRecommended()
+        }
+        .menuStyle(.borderedButton)
+        .controlSize(.regular)
+        .fixedSize()
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : 0.6)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: isEnabled)
+        .help(hasAnalysis
+              ? "基于画面分析结果采用推荐编码、质量与色彩（优先 AV1，跟随源位深、保留 HDR）；支持整组撤销。"
+              : "请先完成「分析画面」，分析完成后即可采用推荐参数。")
     }
 }
 
@@ -128,10 +148,13 @@ struct EstimateButton: View {
             Button("重新快速估算（不使用缓存）") { store.analyze(estimate: true, sampling: .quick, force: true) }
             Button("清理试编码预览缓存", action: store.clearTrialPreview)
         } label: {
-            Text(store.isMultipleSelection ? "估算所选" : "试编码估算")
+            Label("试编码", systemImage: "gauge.with.dots.needle.33percent")
         } primaryAction: {
             store.analyze(estimate: true, sampling: .quick)
         }
+        .menuStyle(.borderedButton)
+        .controlSize(.regular)
+        .fixedSize()
         .disabled(store.isBusy || store.isImporting || !store.selectionIssues.isEmpty)
         .help("单项试编码会保留片段供画面对比，设置未变时复用结果；菜单可选多片段或重新估算。")
     }
@@ -145,10 +168,11 @@ struct AnalyzeButton: View {
             Button("仅分析未完成项") { store.analyze(estimate: false, onlyUnanalyzed: true) }
                 .disabled(!store.selectedJobs.contains { $0.analysis == nil })
         } label: {
-            Label(store.isMultipleSelection ? "分析所选 \(store.selectedJobs.count) 项" : "分析画面", systemImage: "waveform.path")
-                .frame(height: 18)
+            Label(store.isMultipleSelection ? "分析 \(store.selectedJobs.count) 项" : "分析画面", systemImage: "waveform.path")
         } primaryAction: { store.analyze(estimate: false) }
-        .menuStyle(.borderedButton).controlSize(.regular)
+        .menuStyle(.borderedButton)
+        .controlSize(.regular)
+        .fixedSize()
         .disabled(!store.canStartWork || store.selectionIDs.isEmpty)
         .help("逐文件分析，不修改转码设置。支持暂停和取消。")
     }

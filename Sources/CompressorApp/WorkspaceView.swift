@@ -137,8 +137,10 @@ struct QueueRow: View {
 struct JobDetailView: View {
     @Bindable var store: AppStore
     let job: Job
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showOutput = false
     @State private var quickLookURL: URL?
+    @State private var confirmReplaceOriginal = false
     private var plan: ResolvedPlan? { store.resolvedPlan(for: job) }
     private var plannedAudio: String {
         if job.settings.audioMode == .remove { return L10n.tr("无") }
@@ -157,6 +159,14 @@ struct JobDetailView: View {
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
                     Spacer()
+                    if job.replacedOriginal {
+                        Label("已替换原文件", systemImage: "checkmark.seal.fill")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.green)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Color.green.opacity(0.12), in: Capsule())
+                    }
                     if let result = job.result {
                         Button { NSWorkspace.shared.activateFileViewerSelecting([result.url]) } label: { Image(systemName: "folder") }.help("显示输出文件")
                     }
@@ -205,105 +215,22 @@ struct JobDetailView: View {
                         .padding(.top, 2)
                     }
                 }
-                quickActions
-                WorkspaceCard(title: "画质检查", icon: "rectangle.split.2x1") {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            EstimateButton(store: store)
-                            Button("对比试编码") { store.showTrialComparison(job) }.disabled(!store.hasTrialPreview(job))
-                            Button(job.result == nil ? "对比上次成片" : "对比成片") { store.showCompletedComparison(job) }
-                                .disabled(job.comparisonAsset == nil)
-                        }.disabled(store.isBusy || store.isImporting || store.tools == nil)
-                        Text("并排或切换对比原片与输出。单项试编码可保留预览。")
-                            .font(.caption).foregroundStyle(.secondary)
-                        if let feedback = store.trialFeedback(for: job) {
-                            DisclosureGroup("试编码反馈 · \(feedback.headline)") {
-                                VStack(alignment: .leading, spacing: 8) {
-                                    Text(feedback.detail).foregroundStyle(.secondary)
-                                    if feedback.samplesUseSegmentQuality {
-                                        Text("采样包含独立质量分段，请在分段设置中调整后重新试编码。")
-                                            .foregroundStyle(.secondary)
-                                    } else if job.settings.usesCRF {
-                                        HStack {
-                                            Button("画质不足：CRF −2") { store.adjustTrialQuality(id: job.id, favorQuality: true) }
-                                                .disabled(TrialFeedback.adjustedCRF(job.settings, favorQuality: true) == nil)
-                                            Button("画质满意，试更小：CRF +2") { store.adjustTrialQuality(id: job.id, favorQuality: false) }
-                                                .disabled(TrialFeedback.adjustedCRF(job.settings, favorQuality: false) == nil)
-                                        }.controlSize(.small).disabled(!store.canStartWork)
-                                        Text("调整后需重新试编码。其他设置保持不变。")
-                                            .foregroundStyle(.secondary)
-                                    } else if job.settings.usesBitrate {
-                                        Text("目标码率模式请在右侧调整视频码率，再重新试编码。").foregroundStyle(.secondary)
-                                    } else {
-                                        let higher = TrialFeedback.adjustedVTQuality(job.settings, favorQuality: true, feedback: feedback)
-                                        let smaller = TrialFeedback.adjustedVTQuality(job.settings, favorQuality: false, feedback: feedback)
-                                        HStack {
-                                            Button(higher.map { L10n.fmt("画质不足：硬件质量 → %lld", $0) } ?? L10n.tr("已达最高硬件质量")) {
-                                                store.adjustTrialQuality(id: job.id, favorQuality: true)
-                                            }.disabled(higher == nil)
-                                            Button(smaller.map { L10n.fmt("画质满意，试更小：硬件质量 → %lld", $0) } ?? L10n.tr("已达最低硬件质量")) {
-                                                store.adjustTrialQuality(id: job.id, favorQuality: false)
-                                            }.disabled(smaller == nil)
-                                        }.controlSize(.small).disabled(!store.canStartWork)
-                                        Text("步进幅度结合本次试编码体积占比校准，调整后需重新试编码。")
-                                            .foregroundStyle(.secondary)
-                                    }
-                                }.padding(.top, 6)
-                            }.font(.caption)
-                        }
-                        let trialHistory = store.trialHistory(for: job)
-                        if !trialHistory.isEmpty {
-                            DisclosureGroup(L10n.fmt("试编码参数对比（%lld 次）", trialHistory.count)) {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
-                                        GridRow {
-                                            Text("参数").foregroundStyle(.secondary)
-                                            Text("预计体积").foregroundStyle(.secondary)
-                                            Text("占原片").foregroundStyle(.secondary)
-                                            Text("采样").foregroundStyle(.secondary)
-                                            Text("").foregroundStyle(.secondary)
-                                        }.font(.caption2)
-                                        Divider().gridCellColumns(5)
-                                        ForEach(trialHistory) { entry in
-                                            let isCurrent = entry.settings == job.settings
-                                            GridRow {
-                                                Text(entry.parameterSummary)
-                                                    .fontWeight(isCurrent ? .semibold : .regular)
-                                                Text(entry.sizeRangeText).monospacedDigit()
-                                                Text(entry.ratioRangeText ?? "—").monospacedDigit()
-                                                Text(LocalizedStringKey(entry.sampling.rawValue))
-                                                    .foregroundStyle(.secondary)
-                                                if isCurrent {
-                                                    Text("当前").font(.caption2).foregroundStyle(.secondary)
-                                                } else {
-                                                    Button("应用") { store.applyTrialHistory(entry) }
-                                                        .controlSize(.mini).disabled(!store.canStartWork)
-                                                }
-                                            }
-                                        }
-                                    }
-                                    HStack {
-                                        Spacer()
-                                        Button("清除对比记录", role: .destructive) {
-                                            store.clearTrialHistory(for: job.id)
-                                        }.controlSize(.mini).buttonStyle(.borderless)
-                                    }
-                                }.padding(.top, 6)
-                            }.font(.caption)
-                        }
-                        if job.result == nil, job.comparisonAsset != nil {
-                            Text("上次成片仍可对比；下面的参数与大小为当前待执行计划。").font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
+                primaryActionBar
+                if let error = planError {
+                    Label(error, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange).font(.callout)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
                 }
-                HStack(spacing: 10) {
-                    MetricTile(title: "原始大小", value: Display.bytes(job.source.bytes))
-                    MetricTile(title: job.result == nil ? "预计输出" : "实际输出", value: outputSize)
-                    MetricTile(title: "输出色彩", value: job.result.map { "\($0.bitDepth)-bit · \($0.dynamicRangeLabel)" } ?? plan.map { "\($0.bitDepth)-bit · \($0.dynamicRange)" } ?? L10n.tr("待调整"), accent: true)
+                if job.error != nil {
+                    JobFailureView(store: store, job: job)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+                compressionOverview
+                if hasInsights {
+                    insightsSection
+                        .transition(.opacity.combined(with: .move(edge: .top)))
                 }
                 comparison
-                if let error = planError { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).font(.callout) }
-                if job.error != nil { JobFailureView(store: store, job: job) }
                 WorkspaceCard(title: "导出", icon: "folder") {
                     HStack(alignment: .top) {
                         Text(job.result?.url.path ?? store.outputURL(for: job)?.path ?? "请选择导出文件夹")
@@ -311,7 +238,6 @@ struct JobDetailView: View {
                         Button("设置…") { store.showExportSettings = true }.disabled(store.isBusy)
                     }
                 }
-                analysisPanel
                 if let plan {
                     DisclosureGroup("处理说明") {
                         VStack(alignment: .leading, spacing: 6) { ForEach(plan.warnings, id: \.self) { Text("• " + $0).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) } }
@@ -324,28 +250,359 @@ struct JobDetailView: View {
                         }
                     }.font(.caption)
                 }
-            }.padding(24).frame(maxWidth: 1080).frame(maxWidth: .infinity)
+            }
+            .animation(reduceMotion ? nil : .snappy(duration: 0.30), value: hasInsights)
+            .animation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.86), value: job.analysis != nil)
+            .animation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.86), value: job.analysisError != nil)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.28), value: job.estimate != nil)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.28), value: job.replacedOriginal)
+            .padding(24).frame(maxWidth: 1080).frame(maxWidth: .infinity)
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .quickLookPreview($quickLookURL)
-        .onChange(of: job.id) { quickLookURL = nil; showOutput = false }
-        .onChange(of: job.source.url) { quickLookURL = nil; showOutput = false }
+        .confirmationDialog("替换原文件", isPresented: $confirmReplaceOriginal, titleVisibility: .visible) {
+            Button("移至废纸篓并替换", role: .destructive) {
+                store.replaceOriginal(jobID: job.id)
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            replaceConfirmationMessage
+        }
+        .onChange(of: job.id) { quickLookURL = nil; showOutput = job.replacedOriginal }
+        .onChange(of: job.source.url) { quickLookURL = nil; showOutput = job.replacedOriginal }
+        .onChange(of: job.replacedOriginal) { if job.replacedOriginal { showOutput = true } }
         .onChange(of: showOutput) { quickLookURL = nil; store.previewingOutput = showOutput }
         .onDisappear { quickLookURL = nil; store.previewingOutput = false }
         .onChange(of: job.result) { if job.result == nil { showOutput = false } }
     }
 
-    private var quickActions: some View {
-        GlassEffectContainer(spacing: 12) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { quickControls; runButton }
-                VStack(alignment: .trailing, spacing: 12) { quickControls; runButton }
-            }
-        }.disabled(store.isBusy || store.isImporting)
+    private var replaceConfirmationMessage: Text {
+        if let preview = store.replacementPreview(for: job), preview.extensionChanged {
+            return Text("将用压缩后的成片替换原文件「\(job.source.url.lastPathComponent)」，原文件会移至废纸篓以便随时恢复。由于输出格式不同，替换后的文件名为「\(preview.targetURL.lastPathComponent)」。")
+        }
+        return Text("将用压缩后的成片替换原文件「\(job.source.url.lastPathComponent)」，原文件会移至废纸篓以便随时恢复。")
     }
+
+    private var hasAnalysisPanelContent: Bool {
+        job.analysis != nil || job.analysisError != nil
+    }
+
+    private var hasSecondaryActionsRow: Bool {
+        store.hasTrialPreview(job) || job.comparisonAsset != nil || store.canReplaceOriginal(job) || job.replacedOriginal
+    }
+
+    private var hasInsights: Bool {
+        store.trialFeedback(for: job) != nil
+            || !store.trialHistory(for: job).isEmpty
+            || (job.result == nil && job.comparisonAsset != nil)
+    }
+
+    private var primaryActionBar: some View {
+        GlassEffectContainer(spacing: 10) {
+            VStack(alignment: .leading, spacing: 0) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center, spacing: 10) {
+                        flowControls
+                        Spacer(minLength: 16)
+                        runButton
+                    }
+                    VStack(alignment: .leading, spacing: 10) {
+                        flowControls
+                        runButton
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+
+                if hasAnalysisPanelContent {
+                    Divider().padding(.horizontal, 16)
+                    analysisDrawer
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 14)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+
+                if hasSecondaryActionsRow {
+                    Divider().padding(.horizontal, 16)
+                    secondaryActionsBar
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+            }
+            .modifier(GlassSurface(radius: 18))
+            .animation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.86), value: hasAnalysisPanelContent)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: hasSecondaryActionsRow)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: job.replacedOriginal)
+        }
+        .disabled(store.isBusy || store.isImporting)
+    }
+
+    private var flowControls: some View {
+        HStack(alignment: .center, spacing: 10) {
+            AnalyzeButton(store: store)
+            RecommendedButton(store: store)
+            EstimateButton(store: store)
+        }
+    }
+
+    private var secondaryActionsBar: some View {
+        HStack(alignment: .center, spacing: 10) {
+            if job.replacedOriginal {
+                Label("已替换原文件，原文件位于废纸篓", systemImage: "checkmark.seal.fill")
+                    .font(.caption)
+                    .foregroundStyle(.green)
+            } else if job.result != nil {
+                Label("转码已完成，可对比画质或替换原文件", systemImage: "checkmark.circle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else if store.hasTrialPreview(job) {
+                Label("试编码片段已就绪", systemImage: "sparkles.rectangle.stack")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else if job.comparisonAsset != nil {
+                Label("保留上次成片可供对比", systemImage: "clock.arrow.circlepath")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 12)
+            if store.hasTrialPreview(job) {
+                Button {
+                    store.showTrialComparison(job)
+                } label: {
+                    Label("对比试编码", systemImage: "rectangle.split.2x1")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+            if job.comparisonAsset != nil {
+                Button {
+                    store.showCompletedComparison(job)
+                } label: {
+                    Label(job.result == nil ? "对比上次成片" : "对比成片", systemImage: "rectangle.split.2x1")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+            if store.canReplaceOriginal(job) {
+                Button {
+                    confirmReplaceOriginal = true
+                } label: {
+                    Label("替换原文件", systemImage: "arrow.triangle.2.circlepath")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .help("用本次压缩成片替换原文件，原文件会安全移至废纸篓。")
+            }
+        }
+    }
+
+    private var analysisDrawer: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let analysis = job.analysis {
+                let recommendedCRF: Int? = job.settings.usesCRF
+                    ? Int(Planner.recommend(job.source, settings: job.settings, analysis: analysis, preset: store.qualityRecommendationPreset).crf)
+                    : nil
+                AnalysisSummary(analysis: analysis, recommendedCRF: recommendedCRF)
+                if analysis.suggestsHalfSize || analysis.suggestedFPS != nil {
+                    HStack(spacing: 10) {
+                        if analysis.suggestsHalfSize {
+                            Button("尝试半尺寸 · Lanczos") {
+                                store.change { $0.sizeRule = .ratio; $0.scale = 0.5; $0.scaling = .lanczos }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(store.isBusy)
+                        }
+                        if let fps = analysis.suggestedFPS {
+                            Button("尝试 \(Display.fps(fps)) fps") {
+                                store.change { $0.fpsRule = .limit; $0.maxFPS = fps }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(store.isBusy)
+                        }
+                    }
+                }
+                if job.settings.usesCRF {
+                    let quality = Planner.recommend(job.source, settings: job.settings, analysis: analysis, preset: store.qualityRecommendationPreset)
+                    DisclosureGroup("质量建议依据") {
+                        Text(quality.explanation).font(.caption).foregroundStyle(.secondary)
+                    }.font(.caption)
+                }
+            } else if let error = job.analysisError {
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .font(.caption).foregroundStyle(.orange).textSelection(.enabled)
+            }
+        }
+    }
+
+    private var insightsSection: some View {
+        WorkspaceCard(title: "试编码与对比", icon: "gauge.with.dots.needle.33percent") {
+            VStack(alignment: .leading, spacing: 14) {
+                if let feedback = store.trialFeedback(for: job) {
+                    DisclosureGroup("试编码反馈 · \(feedback.headline)") {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(feedback.detail).foregroundStyle(.secondary)
+                            if feedback.samplesUseSegmentQuality {
+                                Text("采样包含独立质量分段，请在分段设置中调整后重新试编码。")
+                                    .foregroundStyle(.secondary)
+                            } else if job.settings.usesCRF {
+                                HStack {
+                                    Button("画质不足：CRF −2") { store.adjustTrialQuality(id: job.id, favorQuality: true) }
+                                        .disabled(TrialFeedback.adjustedCRF(job.settings, favorQuality: true) == nil)
+                                    Button("画质满意，试更小：CRF +2") { store.adjustTrialQuality(id: job.id, favorQuality: false) }
+                                        .disabled(TrialFeedback.adjustedCRF(job.settings, favorQuality: false) == nil)
+                                }.controlSize(.small).disabled(!store.canStartWork)
+                                Text("调整后需重新试编码。其他设置保持不变。")
+                                    .foregroundStyle(.secondary)
+                            } else if job.settings.usesBitrate {
+                                Text("目标码率模式请在右侧调整视频码率，再重新试编码。").foregroundStyle(.secondary)
+                            } else {
+                                let higher = TrialFeedback.adjustedVTQuality(job.settings, favorQuality: true, feedback: feedback)
+                                let smaller = TrialFeedback.adjustedVTQuality(job.settings, favorQuality: false, feedback: feedback)
+                                HStack {
+                                    Button(higher.map { L10n.fmt("画质不足：硬件质量 → %lld", $0) } ?? L10n.tr("已达最高硬件质量")) {
+                                        store.adjustTrialQuality(id: job.id, favorQuality: true)
+                                    }.disabled(higher == nil)
+                                    Button(smaller.map { L10n.fmt("画质满意，试更小：硬件质量 → %lld", $0) } ?? L10n.tr("已达最低硬件质量")) {
+                                        store.adjustTrialQuality(id: job.id, favorQuality: false)
+                                    }.disabled(smaller == nil)
+                                }.controlSize(.small).disabled(!store.canStartWork)
+                                Text("步进幅度结合本次试编码体积占比校准，调整后需重新试编码。")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }.padding(.top, 6)
+                    }.font(.caption)
+                }
+
+                let trialHistory = store.trialHistory(for: job)
+                if !trialHistory.isEmpty {
+                    DisclosureGroup(L10n.fmt("试编码参数对比（%lld 次）", trialHistory.count)) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
+                                GridRow {
+                                    Text("参数").foregroundStyle(.secondary)
+                                    Text("预计体积").foregroundStyle(.secondary)
+                                    Text("占原片").foregroundStyle(.secondary)
+                                    Text("采样").foregroundStyle(.secondary)
+                                    Text("").foregroundStyle(.secondary)
+                                }.font(.caption2)
+                                Divider().gridCellColumns(5)
+                                ForEach(trialHistory) { entry in
+                                    let isCurrent = entry.settings == job.settings
+                                    GridRow {
+                                        Text(entry.parameterSummary)
+                                            .fontWeight(isCurrent ? .semibold : .regular)
+                                        Text(entry.sizeRangeText).monospacedDigit()
+                                        Text(entry.ratioRangeText ?? "—").monospacedDigit()
+                                        Text(LocalizedStringKey(entry.sampling.rawValue))
+                                            .foregroundStyle(.secondary)
+                                        if isCurrent {
+                                            Text("当前").font(.caption2).foregroundStyle(.secondary)
+                                        } else {
+                                            Button("应用") { store.applyTrialHistory(entry) }
+                                                .controlSize(.mini).disabled(!store.canStartWork)
+                                        }
+                                    }
+                                }
+                            }
+                            HStack {
+                                Spacer()
+                                Button("清除对比记录", role: .destructive) {
+                                    store.clearTrialHistory(for: job.id)
+                                }.controlSize(.mini).buttonStyle(.borderless)
+                            }
+                        }.padding(.top, 6)
+                    }.font(.caption)
+                }
+
+                if job.result == nil, job.comparisonAsset != nil {
+                    Text("上次成片仍可对比；下面的参数与大小为当前待执行计划。").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private var compressionOverview: some View {
+        WorkspaceCard(title: "压缩概览", icon: "chart.pie.fill") {
+            VStack(alignment: .leading, spacing: 16) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center, spacing: 26) {
+                        CompressionRatioDonutView(
+                            inputBytes: job.source.bytes,
+                            outputBytes: job.result?.bytes,
+                            estimateRange: estimateRange,
+                            isActual: job.result != nil,
+                            size: 132
+                        )
+                        overviewDetails
+                    }
+                    VStack(alignment: .leading, spacing: 16) {
+                        HStack {
+                            Spacer()
+                            CompressionRatioDonutView(
+                                inputBytes: job.source.bytes,
+                                outputBytes: job.result?.bytes,
+                                estimateRange: estimateRange,
+                                isActual: job.result != nil,
+                                size: 124
+                            )
+                            Spacer()
+                        }
+                        overviewDetails
+                    }
+                }
+                Divider()
+                quickControls
+            }
+        }
+    }
+
+    private var overviewDetails: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SizeComparisonBarView(
+                inputBytes: job.source.bytes,
+                outputBytes: job.result?.bytes,
+                estimateRange: estimateRange,
+                isActual: job.result != nil
+            )
+            HStack(spacing: 10) {
+                MetricTile(
+                    title: "输出色彩",
+                    value: job.result.map { "\($0.bitDepth)-bit · \($0.dynamicRangeLabel)" }
+                        ?? plan.map { "\($0.bitDepth)-bit · \($0.dynamicRange)" }
+                        ?? L10n.tr("待调整"),
+                    accent: true
+                )
+                MetricTile(
+                    title: "编码质量",
+                    value: qualitySummary
+                )
+                MetricTile(
+                    title: "数据来源",
+                    value: job.result != nil ? L10n.tr("实测成片")
+                        : job.estimate != nil ? L10n.tr("试编码采样")
+                        : L10n.tr("参数粗估")
+                )
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var qualitySummary: String {
+        let codec = job.settings.codec.rawValue
+        if job.settings.usesCRF { return "\(codec) · CRF \(Int(job.settings.crf))" }
+        if job.settings.usesBitrate { return "\(codec) · \(job.settings.videoKbps)k" }
+        return "\(codec) · Q\(job.settings.vtQuality)"
+    }
+
     private var runButton: some View {
         Button(job.status == .done ? "再次转码此项" : job.status == .cancelled ? "重新开始此项" : "转码此项", systemImage: "play.fill", action: store.startSelected)
-            .buttonStyle(.glassProminent).disabled(planError != nil).controlSize(.regular)
+            .buttonStyle(.glassProminent)
+            .controlSize(.regular)
+            .fixedSize()
+            .disabled(planError != nil)
     }
     private var quickControls: some View {
         HStack(spacing: 10) {
@@ -363,9 +620,12 @@ struct JobDetailView: View {
                 Button("最高 30 fps") { store.change { $0.fpsRule = .limit; $0.maxFPS = 30 } }
                 Button("帧率减半") { store.change { $0.fpsRule = .ratio; $0.fpsScale = 0.5 } }
             }
+            Button { store.detectQualitySegments() } label: { Label("自动分段", systemImage: "timeline.selection") }
+                .disabled(!store.canStartWork || store.selectedJobs.count != 1)
+                .help("扫描全片复杂度变化，自动生成差异化质量分段。")
             Spacer(minLength: 0)
             Button(action: store.undoSettings) { Image(systemName: "arrow.uturn.backward") }.help("撤销设置修改").disabled(!store.canUndoSettings)
-        }.buttonStyle(.borderless).controlSize(.small).padding(12).modifier(GlassSurface())
+        }.buttonStyle(.borderless).controlSize(.small).disabled(store.isBusy || store.isImporting)
     }
 
     private var comparison: some View {
@@ -442,43 +702,5 @@ struct JobDetailView: View {
                 Text("字幕 \(index + 1)：\(track.codec) · \(track.language) · \(track.title ?? "无标题") · 默认 \(track.isDefault ? "是" : "否") · 强制 \(track.isForced ? "是" : "否")")
             }
         }.foregroundStyle(.secondary)
-    }
-    private var analysisActions: some View {
-        HStack(spacing: 8) {
-            RecommendedButton(store: store)
-            AnalyzeButton(store: store)
-        }.fixedSize()
-    }
-    private var analysisPanel: some View {
-        WorkspaceCard(title: "压缩建议", icon: "sparkle.magnifyingglass") {
-            VStack(alignment: .leading, spacing: 12) {
-                ViewThatFits(in: .horizontal) {
-                    HStack { Text("寻找可尝试的压缩空间").foregroundStyle(.secondary); Spacer(); analysisActions }
-                    VStack(alignment: .leading, spacing: 10) { Text("寻找可尝试的压缩空间").foregroundStyle(.secondary); analysisActions }
-                }
-                Text("推荐保留现有尺寸和帧率；降采样需单独采用。").font(.caption).foregroundStyle(.secondary)
-                if let analysis = job.analysis {
-                    AnalysisSummary(analysis: analysis)
-                    if job.settings.usesCRF {
-                        let quality = Planner.recommend(job.source, settings: job.settings, analysis: analysis, preset: store.qualityRecommendationPreset)
-                        HStack {
-                            Label("建议质量 · CRF \(Int(quality.crf))", systemImage: "slider.horizontal.3")
-                                .font(.subheadline.weight(.medium)).monospacedDigit()
-                            Spacer()
-                            Button("仅采用建议质量", action: store.recommendSelectedQuality)
-                                .disabled(!store.canStartWork)
-                        }
-                        DisclosureGroup("质量建议依据") { Text(quality.explanation).font(.caption).foregroundStyle(.secondary) }
-                    }
-                    HStack {
-                        if analysis.suggestsHalfSize { Button("尝试半尺寸 · Lanczos") { store.change { $0.sizeRule = .ratio; $0.scale = 0.5; $0.scaling = .lanczos } } }
-                        if let fps = analysis.suggestedFPS { Button("尝试 \(Display.fps(fps)) fps") { store.change { $0.fpsRule = .limit; $0.maxFPS = fps } } }
-                    }.disabled(store.isBusy)
-                } else {
-                    Text("分析画面，获取尺寸、帧率和质量建议。").font(.callout).foregroundStyle(.secondary)
-                    if let error = job.analysisError { Text(error).font(.caption).foregroundStyle(.orange).textSelection(.enabled) }
-                }
-            }.padding(8).frame(maxWidth: .infinity, alignment: .leading)
-        }
     }
 }
